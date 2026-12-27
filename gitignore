@@ -1,0 +1,85 @@
+# Fieldmark Track — local Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.egg-info/
+build/
+dist/
+*.log
+
+# Downloaded maps and local city indexes. Keep the bundled world.gz in Git.
+/maps/*
+!/maps/.gitkeep
+*.pmtiles
+*.part
+Fieldmark Map 20*/
+Fieldmark Cities 20*/
+cities500.zip
+
+# Workspaces, crash recovery and generated exports
+*.fmtrack
+*.fieldmark
+Track recovery 20*/
+Fieldmark Recovery 20*/
+Fieldmark Track 20*/
+Sidecars 20*/
+Immich 20*/
+Export report.json
+Fieldmark-report.json
+
+# Local photo and GPS data
+/input/
+/photos/
+/tracks/
+/output/
+/exports/
+/upload/
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.nef
+*.NEF
+*.dng
+*.DNG
+*.arw
+*.ARW
+*.cr2
+*.CR2
+*.cr3
+*.CR3
+*.heic
+*.HEIC
+*.xmp
+*.XMP
+*.fit
+*.FIT
+*.gpx
+*.GPX
+*.tcx
+*.TCX
+*.kml
+*.KML
+*.kmz
+*.KMZ
+[Tt]imeline*.json
+[Rr]ecords*.json
+[Ll]ocation-[Hh]istory*.json
+Location History*.json
+takeout-*.zip
+
+# Release archives, local settings and OS files
+Fieldmark-Track-*-Windows.zip
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,175 @@
+FIELDMARK TRACK 1.8  /  WINDOWS
+================================
+
+Extract the full folder to a writable location outside your photo library.
+Install Python 3.10+ for Windows with Tk and pip. Double-click Fieldmark Track.bat.
+The first launch creates .venv inside the app and needs internet for the packages
+listed in requirements.txt. If you relocate the app, extract a fresh copy.
+The interface uses a local server with an Edge app window or your default browser.
+After setup, viewing local maps and processing photos can run offline.
+
+1   Directory & output
+Pick two separate existing folders. The output cannot be inside the input or
+vice versa. The library starts with JPEG if available. Use the top filter to
+see NEF or all supported images. Shift and Ctrl select multiple photos.
+Click a preview to enlarge. Double-click a tile for Map review. Library Ctrl+C
+and Ctrl+V copy chosen fields. Apply changed fields commits to the workspace.
+
+2   Map
+Choose a PMTiles file, or launch the separate downloader. Default downloads
+go in maps beside the launchers. Click Refresh after a download. The list
+includes the maps folder and one level of subfolders. Browse also works for
+existing PMTiles elsewhere. The simple world outline works without an archive.
+
+3   Tracking
+Check the camera time zone. Choose the zone the camera clock represents.
+The initial zone comes from Windows. An embedded offset takes precedence
+unless Override is checked. A positive correction moves the photo later.
+Use Pacific camera time chooses America/Los_Angeles and overrides embedded
+offsets for matching. This is appropriate if your camera stayed on Pacific
+time while you traveled. The timeline displays the selected camera zone.
+To edit a single capture time, use Library > Capture time > Set time.
+For multiple photos, Ctrl/Shift-select, enter a positive duration and press
+Add or Subtract. Reset time clears edits for the selection.
+
+Import one or more recorded activities (FIT, GPX, TCX), timed KML gx:Track
+or KMZ, or Timeline JSON with timed positions. For Garmin Connect export a
+recorded activity. For Google use a phone export or Takeout Records if present.
+Visits alone and untimed planned routes cannot locate photos. The app reads each recording once. The active track and timeline cover the
+day before the earliest timed photo through the day after the latest, inclusive.
+This uses all imported photo times, including hidden photos, and recalculates
+after clock corrections. Uncheck Photo dates ± 1 day for full recordings.
+With no timed photos, the default view hides recordings until unchecked.
+Points with minute offsets are estimates. Multiple points
+sharing a minute are spaced evenly in file order within that minute, bounded
+by the following fix. No extra time is added after the final fix. Large unfiltered histories can consume substantial memory.
+Track files stay on disk and are referenced by workspaces.
+
+GPS files get first priority, JSON gets fallback priority. Click a recording's
+group button to change it. Within a group the first enabled file wins.
+The combined route uses Garmin over Google for dense coverage. Between
+Garmin fixes more than 60 seconds apart, available Google points fill gaps.
+Only a time gap greater than 3,600 seconds starts a separate curve. Exactly
+one hour stays connected, including across files. A solitary fix is a dot.
+Time is the parameter of a shape-preserving cubic spline. Long gaps can
+produce paths across buildings, water or roads you never followed.
+Photos outside coverage or inside longer gaps stay unmatched unless they
+already have GPS or manual coordinates. Minute-based points and sample
+intervals over 30 seconds are marked Estimated. Existing GPS is retained
+by default. Uncheck Keep existing GPS to preview replacements. This does
+not erase previously embedded GPS from JPEG copies.
+
+TRACKING AND GROUP ADJUSTMENT
+
+1. Set the camera zone and import recordings in Tracking. Auto fit matches
+   by time. Photo sync lets you pick a reference and click the route with
+   Sync. It applies the time correction to automatic and unmatched photos,
+   including hidden images. Existing GPS being kept, manual overrides,
+   adjusted photos and locked photos are protected. Manual mode hides
+   automatic placements. Use Place for direct pins and Tab to advance.
+
+2. Choose Select in Tracking or Map review. Drag a box around map pins or
+   drag across the single timeline band. Shift adds and Ctrl toggles.
+   You can also select in Library or the filmstrip. Selections carry between
+   tabs. Filters restrict the selection to visible photos. Hover previews
+   without replacing your selection. Hold Space and drag to pan the map or timeline. Release Space to return
+   to your tool. Pan mode also lets you drag the timeline. Shift + left
+   adds photos and Shift + right removes photos by click or box on either
+   the map or timeline. Tab advances and Shift+Tab goes back. Text inputs,
+   dropdowns and dialogs keep normal keyboard navigation.
+
+3. Green and blue backgrounds indicate Garmin/GPS and Google coverage.
+   Gold ticks are selected. Wheel zooms time. Drag the time labels to pan,
+   or Alt-drag. Fit group zooms the timeline to the selection.
+   Drag the gold ticks or the slider to preview new locations, then release.
+   The slider returns to center so you can shift again. Up moves earlier,
+   Down later. Choose steps of 1, 10 or 60 seconds. Escape cancels a drag.
+   A move is cancelled if any moving photo would land outside coverage.
+   Manual pins, existing GPS being kept and locked photos are skipped.
+   Place on path enables sliding for those adjusted photos. Undo with Ctrl+Z.
+
+4. Group shifts change the route time used for GPS only. They preserve
+   capture timestamps and the relative intervals in the moving group.
+   Adjusted pins can be shifted repeatedly. Lock protects good estimates
+   and also blocks direct moves. Unlock restores the prior status. Revert
+   removes fixed locations and manual overrides for the selection and
+   returns them to the current matching mode. Use Library to change EXIF
+   time explicitly. Workspace saves include the selection and adjustments.
+
+4   Map review
+Timeline toggles the compact time band. View contains layer and zoom controls.
+The red dot follows the route during hover. Center (F) and Fit route are
+explicit controls. Time gaps over an hour have no interpolated position.
+Use closest neighbor appears for an unmatched timed photo. It copies the
+closest located photo's coordinates, or the nearest recorded fix when no
+located timed photo exists. Check the time difference shown before applying.
+Open the Place menu and choose a tool, then click the map.
+- Place translates the group by the same latitude and longitude offsets.
+  Its coordinate medians land on the click. Unlocated photos go at the click.
+  The new pins are manual. Their prior route times are retained for reuse.
+- Place on path puts the median route time at the clicked point. All unlocked
+  photos keep their relative times. Choose a pass if the route crosses itself.
+  The entire move is cancelled if a photo lacks a time or would fall in a gap.
+  Adjusted photos can be shifted again with the timeline or slider.
+Locked photos are excluded from both medians and moves. For an even count,
+the median averages the two central values. Neither tool edits capture times.
+Manual locations stay locked through clock adjustments. Revert
+releases the lock. Unassign removes assigned sidecar coordinates.
+Tab / Shift+Tab or arrow keys step through photos. N jumps to an issue,
+R restores automatic, F centers, Ctrl+Z/Y undo/redo offsets and photo edits.
+Ctrl+S saves a new .fmtrack file in output. For crash recovery use Open
+workspace on the newest intact snapshot in Track recovery under output.
+Snapshots are created after edits settle. Keep the input files in place.
+Session files include private paths and coordinates. No automatic cleanup.
+
+5   Process
+The default scope follows the filters. You can limit export to the selection.
+Each run gets a new timestamped directory with relative subfolders and report.
+Process counts files with assigned GPS, explicit time changes or metadata
+edits. Existing GPS alone does not count. The status bar follows the current
+filters, output mode and selection scope. Each run creates a new export.
+- XMP only writes pending edits including any time changes into sidecars.
+- XMP + JPEG copies includes eligible JPEGs. Only explicit time changes are
+  applied to EXIF on output copies. The sidecar carries the remaining edits.
+  A JPEG without a time edit is copied byte for byte. RAW files are skipped.
+  Choosing a camera time zone alone does not mark any timestamps for export.
+Review the report for errors. A failed write may leave a partial pair.
+No source edits. No overwrite of earlier exports. Allow active exports to
+finish before closing. Close the downloader separately if it is open.
+
+MAP DOWNLOADER
+
+- Pick a preset, country, city or your own area. In Pan mode, move a
+  rectangular region by dragging inside it, or resize with its eight handles.
+  Shift-drag anywhere to pan. Changing the region clears the previous estimate. Scroll to zoom. Use Rectangle
+  and drag two corners, or use Polygon, click the outline and Finish shape.
+  Shift-drag pans while drawing. You can also type geographic bounds.
+- The overview is a simplified reference map. For your first download try
+  Find a city, enter Ventura and choose the California coordinates. The city
+  tool centers a roughly 31 km square. Adjust the bounds as needed.
+- Choose streets and buildings, elevation, or a custom archive. Use zoom 0
+  through 15 for a small detailed street map. Large areas can take a long
+  time or exceed memory. Start at 10–12 for a state, then use 15 for smaller
+  areas. The source's actual maximum zoom can be lower.
+- Estimate download reads the source index. Check size, then Download map.
+  The app saves a separate map inside a new output folder. Failed or cancelled
+  downloads may leave an incomplete.part file. Pick the .pmtiles file in
+  Fieldmark Track. The settings and city index are not shared between apps.
+- Satellite imagery requires your own authorized raster PMTiles v3 file or URL.
+  The URL must accept HTTP byte ranges. The downloader does not scrape web map
+  services. Terrain uses the global Mapterhorn archive. Enable Terrarium
+  elevation colors in Map for these files. The colors are a visualization,
+  not an automatic altitude reading.
+- Downloading a new area requires network access or a local source archive.
+  Once a file is present, viewing and pin placement are offline.
+
+DATA CREDITS
+
+Natural Earth, public domain. Simplified boundaries derived from the QGIS
+world_map GeoPackage. https://www.naturalearthdata.com/
+GeoNames data, CC BY 4.0. https://www.geonames.org/export/
+Protomaps basemap, © OpenStreetMap contributors.
+https://www.openstreetmap.org/copyright
+https://docs.protomaps.com/basemaps/downloads
+Mapterhorn terrain and source attributions. https://mapterhorn.com/
+Custom maps remain subject to their providers' terms and attribution.
