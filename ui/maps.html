@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fieldmark · PMTiles Downloader</title><link rel="stylesheet" href="style.css"></head><body>
-<header><div class="brand" data-i="mark">Fieldmark</div><span class="sep"></span><h2>PMTiles Downloader</h2><div class="spacer"></div><span class="small optional">Choose an area · Estimate size · Download</span></header>
+<header><div class="brand" data-i="mark">Fieldmark</div><span class="sep"></span><h2>PMTiles Downloader</h2><div class="spacer"></div></header>
 <main id="down">
 <aside>
 <h3 class="step">01 &nbsp; Area</h3><label>Saved region<select id="preset"></select></label>
 <label>Country<select id="country"></select></label>
-<details><summary class="small">Find a city</summary><p class="small">Uses GeoNames cities in the chosen download folder. First use downloads the city list.</p><div class="row"><input class="grow" id="town" placeholder="Ventura"><button id="findTown" data-i="search" title="Find city"></button></div><div id="resultList"></div></details>
+<details><summary class="small">Find a city</summary><p class="small">First use downloads the GeoNames city list to your map folder.</p><div class="row"><input class="grow" id="town" placeholder="Ventura"><button id="findTown" data-i="search" title="Find city"></button></div><div id="resultList"></div></details>
 <label>Map name<input id="name" value="Southern California" maxlength="75"></label>
 <details><summary class="small">Edit geographic bounds</summary><div class="pair"><label>West<input id="west" type="number" step="any"></label><label>South<input id="south" type="number" step="any"></label></div><div class="pair"><label>East<input id="east" type="number" step="any"></label><label>North<input id="north" type="number" step="any"></label></div><button id="setBounds" class="full">Set rectangle</button></details>
 <hr><h3 class="step">02 &nbsp; Map and detail</h3>
@@ -19,5 +19,5 @@
 <div class="mapbox"><canvas id="map"></canvas><div class="controls"><button id="plus" data-i="plus" title="Zoom in"></button><button id="minus" data-i="minus" title="Zoom out"></button><button id="world" data-i="reset" title="World overview"></button></div><div id="readout" class="readout"></div><div class="credit">Selection overview · Natural Earth</div></div>
 <div class="toolbar"><span id="hint" class="grow small">Scroll to zoom. Drag to pan. Choose Rectangle or Polygon to draw an area.</span><span id="area" class="mono"></span></div></section>
 </main><footer><span data-i="lock" class="row">New files only</span><span class="spacer"></span>Protomaps · © OpenStreetMap contributors · Mapterhorn</footer>
-<dialog id="result"><h2>Map downloaded</h2><p>Open this file in Metadata Manager → Map → Open file.</p><p id="path" class="mono"></p><div class="bar"><button id="copy">Copy path</button><button id="done" class="primary">Done</button></div></dialog>
+<dialog id="result"><h2>Map downloaded</h2><p>In Fieldmark Track, choose Map → Browse and select this file.</p><p id="path" class="mono"></p><div class="bar"><button id="copy">Copy path</button><button id="done" class="primary">Done</button></div></dialog>
 <script src="common.js"></script><script src="map.js"></script><script src="maps.js"></script></body></html>
