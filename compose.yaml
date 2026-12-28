@@ -1,0 +1,42 @@
+services:
+  fieldmark:
+    image: fieldmarker:local
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${FIELD_PORT:-8787}:8080"
+    environment:
+      FIELDMARK_PASSWORD: "${FIELDMARK_PASSWORD:?Set FIELDMARK_PASSWORD in the stack environment}"
+      ARCHIVE_HOSTS: "${ARCHIVE_HOSTS:-}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m,mode=1777
+    volumes:
+      - type: bind
+        source: /REPLACE/photos
+        target: /photos
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /REPLACE/tracks
+        target: /tracks
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /REPLACE/maps
+        target: /maps
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /REPLACE/metadataOut
+        target: /metadataOut
+        bind:
+          create_host_path: false

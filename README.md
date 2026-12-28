@@ -1,24 +1,73 @@
-# Fieldmark Track
+# Fieldmark Track for Docker
 
-Match photos to a recorded route, review their locations on an offline map, and export XMP sidecars or JPEG copies with sidecars. **Source photos stay read-only.** Each export goes into a new folder.
+Run the photo editor and PMTiles downloader on one Ubuntu server. Open them from a browser. The server reads photos and GPS files from mounted folders and writes maps, workspaces, recovery snapshots and exports back to the host.
 
-## Start on Windows
+This branch supports **one active editing session**. Use one editor tab at a time. The downloader can run in a second tab. Closing the browser leaves the service running. Save before refreshing or closing, then use **Open workspace** to resume. For the Windows application, see [main](https://github.com/JaredStimpson/fieldmarker/tree/main).
 
-1. Clone or extract the project to a writable folder outside your photo library.
-2. Install Python 3.10 or newer with pip and Tcl/Tk.
-3. Double-click **Run Main.bat**. The first launch needs internet access to install dependencies in `.venv`. The app opens in Edge or your default browser.
+Server-specific code lives in `docker/`. The Dockerfile combines it with the shared photo, tracking and map code at build time. Run the build from the repository root.
 
-**Run Downloader.bat** opens the separate PMTiles downloader. You can skip it if you already have a map or just want to use the bundled world outline.
+## Build locally on Ubuntu
 
-## Build Windows executables
+Run these commands on the Docker engine managed by your Dockhand environment. The first build needs internet access for the Python base image and dependencies. No Fieldmark registry or image upload is required.
 
-On Windows with Python 3.10+ and Tcl/Tk, double-click **Build Desktop.bat**. It installs build tools in `.build-env` and writes a fresh folder under `dist/`. Keep **Fieldmark Track.exe** and **PMTiles Downloader.exe** together with their original names. Both use the same bundled application and select the interface from the filename. The target PC needs no Python installation. Keep the folder writable for `maps/` and `metadataOut/`.
+```sh
+git clone --branch docker --single-branch https://github.com/JaredStimpson/fieldmarker.git fieldmarker-server
+cd fieldmarker-server
+sh build.sh
+docker image inspect fieldmarker:local --format '{{.Id}}'
+```
 
-The [Docker branch](https://github.com/JaredStimpson/fieldmarker/tree/docker) includes the Ubuntu server build and Dockhand setup.
+The script builds `fieldmarker:local` and runs an isolated check using temporary data. It exercises login, browsing, photo preview, workspace recovery, GPX import, JPEG plus XMP export and offline map extraction. Use the same Docker daemon for the build and stack. If building on a different machine of the same CPU architecture, transfer the image with `docker save -o fieldmarker.tar fieldmarker:local` and run `docker load -i fieldmarker.tar` on the server.
+
+## Prepare four server folders
+
+Replace the four `source:` values in [compose.yaml](compose.yaml) with existing absolute paths on the Docker host. Keep the container targets fixed so saved workspaces can find their files. Use separate folders. Keep both writable locations outside the photo and recording trees, including any aliases through network shares.
+
+| Container path | Access | What belongs here |
+| --- | --- | --- |
+| `/photos` | Read only | Original photo library, including shoot subfolders and existing sidecars |
+| `/tracks` | Read only | Garmin activities, GPX, TCX, KML, KMZ and Google Timeline JSON |
+| `/maps` | Read and write | Existing and downloaded PMTiles, satellite label companions and city indexes |
+| `/metadataOut` | Read and write | Export folders, reports, saved workspaces and automatic recovery snapshots |
+
+For example, to create three new folders under your Ubuntu account, run the following. Use your existing library for the fourth mount.
+
+```sh
+mkdir -p "$HOME/fieldmark-data/tracks" "$HOME/fieldmark-data/maps" "$HOME/fieldmark-data/metadataOut"
+realpath "$HOME/fieldmark-data/"*
+id -u
+id -g
+openssl rand -hex 24
+```
+
+Use the last line of output as a private password. The container defaults to UID and GID 1000. Set **PUID** and **PGID** to the numeric IDs of an account with the required access. The mount list covers all persistent storage. Temporary data uses memory.
+
+## Deploy with Dockhand
+
+1. Select the environment where you built the image. Confirm **Images** lists `fieldmarker:local`.
+2. Open **Stacks → Create stack**, enter `fieldmarker`, and paste [compose.yaml](compose.yaml) into the editor. Replace all four `/REPLACE/…` paths.
+3. In the stack environment panel set **FIELDMARK_PASSWORD** to your generated password. Set **PUID** and **PGID** if needed. Optionally change **FIELD_PORT** from 8787.
+4. Leave **Pull images** off. The YAML uses `pull_policy: never`. Deploy the stack and check the container logs for the listening message. If a folder fails the startup check, correct the host path or permissions.
+5. The default binding is localhost on the server. From your computer, open a terminal and run the following command with your SSH account and server address. Keep the terminal open while using the app.
+
+```sh
+ssh -N -L 8787:127.0.0.1:8787 YOUR_USER@YOUR_SERVER
+```
+
+Open [Fieldmark](http://127.0.0.1:8787/) and sign in as **fieldmark** with the stack password. [Open the downloader](http://127.0.0.1:8787/downloader/) or choose **Map → Open downloader**. If you changed the port, update the tunnel's destination port too.
+
+For direct access through a private VPN, set **BIND_IP** to the server's VPN IPv4 address and open that address on the published port. The app uses HTTP Basic authentication. Use the SSH tunnel, an encrypted VPN or an HTTPS reverse proxy that preserves the original Host header, including the port. Serve the app at the root of its own hostname. Keep it off the public internet.
+
+## Updates and troubleshooting
+
+- **Update** — Save your workspace. In the cloned folder run `git pull --ff-only` and `sh build.sh`. In Dockhand recreate the container with **Pull images** off. A restart alone keeps the old image.
+- **Image missing** — Verify the tag and Docker environment. You can also manage the stack through Compose directly. Edit the same four paths, export `FIELDMARK_PASSWORD` in your shell and run `docker compose up -d --pull never`.
+- **File picker** — Browse the mounted server folders. Copy GPS recordings to the host tracks folder before importing them. A desktop workspace referencing Windows drive letters cannot be opened directly on Ubuntu.
+- **Custom maps** — Put local archives under `/maps`. For custom URLs set **ARCHIVE_HOSTS** to a comma-separated list of trusted HTTPS hostnames, including any redirect hosts. The built-in sources are already configured. Use a filesystem that supports hard links for map downloads.
 
 ## Match your first shoot
 
-1. **Directory & output** — Choose your photo folder. Fieldmark creates `metadataOut/` beside the launchers by default. You can browse to another existing output folder. Neither folder may contain the other. Enable **Include subfolders** if needed.
+1. **Directory & output** — Choose your photo folder. The default output is `/metadataOut`. You can browse to another existing output folder. Neither folder may contain the other. Enable **Include subfolders** if needed.
 2. **Library** — Check the photos and capture times. The filter starts on JPEG when available. Switch to **NEF** or **All images** to see other files.
 3. **Map** — Select a local `.pmtiles` file or [download a map](#download-a-map). Click **Use selected map**.
 4. **Tracking** — Choose the time zone the camera clock used, then click **Import GPS** and choose a matching mode below.
@@ -87,10 +136,10 @@ Wait for export to finish and check the report for errors. Earlier exports stay 
 
 ## Download a map
 
-1. Open **Map → Open downloader** or run **Run Downloader.bat**.
+1. Open **Map → Open downloader** or visit `/downloader/`.
 2. Choose a region, country or city. Drag inside the box to move it or drag its handles to resize. Use **Polygon** for an irregular area.
 3. Select **Protomaps** for streets and buildings, **Mapterhorn** for elevation, or a custom PMTiles source. Try maximum zoom 15 for a small area or 10–12 for a large region.
-4. Click **Estimate download**, review the size, then **Download map**. The default destination is `maps/` beside the launchers.
+4. Click **Estimate download**, review the size, then **Download map**. The default destination is `/maps`.
 5. Back in **Map**, click **Refresh**, select the archive and click **Use selected map**. For Mapterhorn, enable **Terrarium elevation colors**.
 
 Local maps work offline. Custom remote archives require HTTP range requests and permission to download the data.

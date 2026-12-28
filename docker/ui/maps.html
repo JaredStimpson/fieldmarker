@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fieldmark · PMTiles Downloader</title><link rel="stylesheet" href="style.css"></head><body>
+<header><div class="brand" data-i="mark">Fieldmark</div><span class="sep"></span><h2>PMTiles Downloader</h2><div class="spacer"></div></header>
+<main id="down">
+<aside>
+<h3 class="step">01 &nbsp; Area</h3><label>Saved region<select id="preset"></select></label>
+<label>Country<select id="country"></select></label>
+<details><summary class="small">Find a city</summary><p class="small">First use downloads the GeoNames city list to your map folder.</p><div class="row"><input class="grow" id="town" placeholder="Ventura"><button id="findTown" data-i="search" title="Find city"></button></div><div id="resultList"></div></details>
+<label>Map name<input id="name" value="Southern California" maxlength="75"></label>
+<details><summary class="small">Edit geographic bounds</summary><div class="pair"><label>West<input id="west" type="number" step="any"></label><label>South<input id="south" type="number" step="any"></label></div><div class="pair"><label>East<input id="east" type="number" step="any"></label><label>North<input id="north" type="number" step="any"></label></div><button id="setBounds" class="full">Set rectangle</button></details>
+<hr><h3 class="step">02 &nbsp; Map and detail</h3>
+<label>Source<select id="source"><option value="streets">Protomaps · streets and buildings</option><option value="terrain">Mapterhorn · elevation</option><option value="planetarble">Satellite · global overview</option><option value="satellite">Satellite · custom PMTiles</option><option value="custom">Other PMTiles file or URL</option></select></label>
+<div id="satOptions" hidden>
+<label><input type="checkbox" id="names" checked> Include street and place names</label>
+<div id="nameSource"><div class="row"><input class="grow" id="vector" placeholder="Protomaps · automatic" aria-label="Optional vector PMTiles file or URL"><button id="vectorPick" data-i="folder" title="Choose local vector map"></button></div></div>
+</div>
+<div id="sourceBox" hidden><div class="row"><input id="url" class="grow" placeholder="https://… or local file"><button id="browse" data-i="folder" title="Choose archive"></button></div><p class="small">Choose a file under /maps or an approved HTTPS host with byte range support.</p></div>
+<div class="pair"><label>Minimum zoom<select id="low"></select></label><label>Maximum zoom<select id="high"></select></label></div>
+<p class="small" id="detail"></p><hr><h3 class="step">03 &nbsp; Save map</h3>
+<label for="output">Download folder</label><div class="row"><input class="grow" id="output" placeholder="Choose a folder"><button data-i="folder" id="choose" title="Choose output"></button></div>
+<p class="small">Use a dedicated maps folder outside your photo folders. Every download creates a new subfolder.</p>
+<div class="stack" style="margin-top:14px"><button id="estimate">Estimate download</button><div id="metrics" class="card" hidden></div><button class="primary" id="download" data-i="download" disabled>Download map</button></div></aside>
+<section><div class="toolbar"><button id="pan" class="active">Pan</button><button id="box">Rectangle</button><button id="polygon">Polygon</button><button id="finish" hidden>Finish shape</button><button id="back" data-i="undo" title="Remove last point" hidden></button><div class="spacer"></div><button id="fit" data-i="expand">Fit area</button></div>
+<div class="mapbox"><canvas id="map"></canvas><div class="controls"><button id="plus" data-i="plus" title="Zoom in"></button><button id="minus" data-i="minus" title="Zoom out"></button><button id="world" data-i="reset" title="World overview"></button></div><div id="readout" class="readout"></div><div class="credit">Selection overview · Natural Earth</div></div>
+<div class="toolbar"><span id="hint" class="grow small">Scroll to zoom. Drag to pan. Choose Rectangle or Polygon to draw an area.</span><span id="area" class="mono"></span></div></section>
+</main><footer><span data-i="lock" class="row">New files only</span><span class="spacer"></span>Protomaps · © OpenStreetMap contributors · Mapterhorn</footer>
+<dialog id="result"><h2>Map downloaded</h2><p>In Fieldmark Track, choose Map → Browse and select this file.</p><p id="path" class="mono"></p><div class="bar"><button id="copy">Copy path</button><button id="done" class="primary">Done</button></div></dialog>
+<script src="common.js"></script><script src="map.js"></script><script src="maps.js"></script></body></html>
