@@ -7,7 +7,7 @@ from urllib.parse import urlparse,parse_qs
 MODE='maps' if '--maps' in sys.argv or 'downloader' in Path(sys.executable).stem.lower() else 'photos'
 BLOCK=folder(sys.argv[sys.argv.index('--protect')+1]) if '--protect' in sys.argv else None
 key=secrets.token_urlsafe(28)
-state=None;archive=None;mapdir=None;planned=None;download_dir=None
+state=None;archive=None;overlay=None;mapdir=None;planned=None;download_dir=None
 lock=threading.RLock();job={};cancel=threading.Event();last_contact=time.monotonic()
 def progress(label,n=0,total=0):
     if cancel.is_set() and MODE=='maps':raise ValueError('Cancelled. Any partial data remains in the new output directory.')
@@ -34,6 +34,12 @@ def listing():
     return dict(**status(),items=state.listing(),sessions=state.recoveries(),source=str(state.src),out=str(state.out))
 def scan(d):
     global state
+    dest=HOME/'metadataOut'
+    if d['out']==str(dest):
+        src=folder(d['src'])
+        if dest.resolve()!=dest or src==dest or src in dest.parents or dest in src.parents:
+            raise ValueError('Choose a separate output folder outside the photo directory.')
+        dest.mkdir(exist_ok=True)
     s=Session(d['src'],d['out'],d['recursive']);s.scan(progress);state=s;preview.cache_clear()
     return listing()
 def obtain_cities(places,dest):
@@ -64,7 +70,7 @@ def maps(p):
     global mapdir
     mapdir=folder(p);results=[]
     for path in list(mapdir.glob('*.pmtiles'))+list(mapdir.glob('*/'+'*.pmtiles')):
-        if path.resolve()==path and path.is_file():results.append(str(path))
+        if not path.name.endswith('.labels.pmtiles') and path.resolve()==path and path.is_file():results.append(str(path))
     return sorted(set(results))
 def save_workspace(d):
     separate(state.src,state.out.resolve(strict=True))
@@ -101,11 +107,12 @@ def resume(path):
 clients=set()
 deadline=None
 def action(d):
-    global state,archive,planned,download_dir
+    global state,archive,overlay,planned,download_dir
     op=d['op']
     if op=='poll':return job.copy()
     if op=='cancel' and MODE=='maps':cancel.set();return True
     if op=='pick':return pick(d['kind'])
+    if op=='defaultOutput':return str(HOME/'metadataOut')
     if op=='default':
         dest=HOME/'maps'
         if dest.resolve()!=dest:raise ValueError('Maps directory redirected')
@@ -134,30 +141,43 @@ def action(d):
                 global planned
                 planned=None
                 low=int(d['low']);high=int(d['high'])
-                if not 0<=low<=high<=16:raise ValueError('Check zoom levels (0–16)')
+                if not 0<=low<=high<=20:raise ValueError('Check zoom levels (0–20)')
                 rings=d['rings']
                 if not rings or any(not (-180<=x<=180 and -90<=y<=90) for r in rings for x,y in r):raise ValueError('Select a valid region.')
-                planned=atlas.plan(d['source'],rings,low,high,progress)
-                return planned[3]
+                base=atlas.plan(d['source'],rings,low,high,progress)
+                if d.get('satellite') and base[0].kind not in (2,3,4,5):
+                    raise ValueError('Satellite imagery requires a raster PMTiles archive.')
+                layers=[base]
+                stats=base[3].copy()
+                if d.get('labels'):
+                    labels=atlas.plan(d.get('labelSource') or 'streets',rings,min(low,14),min(high,15),progress)
+                    if labels[0].kind!=1:raise ValueError('Labels require vector PMTiles.')
+                    layers.append(labels)
+                    stats['labels']=labels[3]['bytes']
+                    for k in ('bytes','transfer','requests','tiles'):stats[k]+=labels[3][k]
+                planned=layers
+                return stats
             return run(estimate)
         if op=='download':
             if not planned:raise ValueError('Estimate first')
             dest=folder(d['out']);protect_maps(dest)
-            if shutil.disk_usage(dest).free<planned[3]['bytes']:raise ValueError('Not enough disk space. Lower max zoom or choose another drive.')
+            if shutil.disk_usage(dest).free<sum(layer[3]['bytes'] for layer in planned):raise ValueError('Not enough disk space. Lower max zoom or choose another drive.')
             name=re.sub(r'[^\w .()-]+','_',d['name']).strip('. ')[:85] or 'Map'
             def get():
                 progress('Preparing file');p=fresh(dest,'Fieldmark Map')
-                result=p/(name+' z'+str(planned[3]['high'])+'.pmtiles')
-                # A unique incomplete suffix prevents cancellation from publishing a broken map.
-                partial=p/'incomplete.part'
-                with partial.open('xb') as f:
-                    atlas.download(planned,f,progress);f.flush();os.fsync(f.fileno())
-                progress('Checking map')
-                if partial.stat().st_size!=planned[3]['bytes']:raise ValueError('File size verification failed')
-                if os.name=='nt':partial.rename(result) # Windows rename fails if target exists
-                else:os.link(partial,result)
-                check=atlas.Archive(result)
-                if not check.root:raise ValueError('Empty archive')
+                result=p/(name+' z'+str(planned[0][3]['high'])+'.pmtiles')
+                # Publish the selectable map last so it never references unfinished labels.
+                for i in reversed(range(len(planned))):
+                    layer=planned[i]
+                    target=result.with_suffix('.labels.pmtiles') if i else result
+                    partial=p/('labels.part' if i else 'incomplete.part')
+                    with partial.open('xb') as f:
+                        atlas.download(layer,f,progress);f.flush();os.fsync(f.fileno())
+                    progress('Checking map')
+                    if partial.stat().st_size!=layer[3]['bytes']:raise ValueError('File size verification failed')
+                    if os.name=='nt':partial.rename(target)
+                    else:os.link(partial,target)
+                    if not atlas.Archive(target).root:raise ValueError('Empty archive')
                 return str(result)
             return run(get)
         raise ValueError('Unknown map operation')
@@ -175,8 +195,18 @@ def action(d):
     if op=='load':
         p=Path(d['path']).resolve(strict=True);a=atlas.Archive(p)
         if a.kind not in (1,2,3,4,5):raise ValueError('Unsupported tile type')
-        archive=a
-        return dict(low=a.low,high=a.high,bounds=a.bounds,type=a.kind,name=p.name,key=secrets.token_hex(4))
+        companion=p.with_suffix('.labels.pmtiles')
+        labels=None
+        if a.kind!=1 and companion.is_file() and not reparse(companion):
+            labels=atlas.Archive(companion)
+            if labels.kind!=1:raise ValueError('The companion labels file must be vector PMTiles.')
+        def credit(layer):
+            if not layer or not layer.ml:return ''
+            info=json.loads(atlas.decode(layer.read(layer.mo,layer.ml),layer.internal))
+            return re.sub('<[^>]*>', '', str(info.get('attribution') or ''))
+        credits=' · '.join(filter(None,[credit(a),credit(labels)]))
+        archive,overlay=a,labels
+        return dict(credit=credits,labels=dict(low=labels.low,high=labels.high) if labels else None,low=a.low,high=a.high,bounds=a.bounds,type=a.kind,name=p.name,key=secrets.token_hex(4))
     if op=='launch':
         if getattr(sys,'frozen',False):cmd=[str(Path(sys.executable).with_name('PMTiles Downloader.exe'))]
         else:cmd=[sys.executable,'-B',str(HOME/'app.py'),'--maps']
@@ -248,7 +278,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if name=='preview':
                 return self.send(*preview(q['uid'][0],int(q['i'][0]),q.get('big')==['1']))
             if name=='tile':
-                a=archive;b=a.tile(*(int(q[k][0]) for k in ('z','x','y')))
+                a=overlay if 'labels' in q else archive
+                if not a:return self.send(b'','text/plain',204)
+                b=a.tile(*(int(q[k][0]) for k in ('z','x','y')))
                 return self.send(b,'application/octet-stream' if a.kind==1 else ['','','image/png','image/jpeg','image/webp','image/avif'][a.kind],200 if b else 204)
             if not name:name=MODE+'.html'
             if name not in (MODE+'.html',MODE+'.js','common.js','style.css','map.js','route.js'):return self.send(b'','text/plain',404)

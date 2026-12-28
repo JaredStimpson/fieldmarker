@@ -109,6 +109,7 @@ def http(url,offset=None,n=None):
             if attempt==2 or getattr(e,'code',0) in (403,404):raise
             time.sleep(.5+attempt)
 def source(name):
+    if name=='planetarble':return 'https://z.yuiseki.net/static/planetarble/planet.pmtiles'
     if name=='terrain':return 'https://download.mapterhorn.com/planet.pmtiles'
     if name!='streets':return name
     try:
@@ -192,6 +193,7 @@ def plan(name,rings,low,high,progress):
         index.append((t,k,n,offsets[o,n]))
     meta=decode(a.read(a.mo,a.ml),a.internal) if a.ml else b'{}'
     info=json.loads(meta);info.setdefault('attribution','© OpenStreetMap contributors' if name=='streets' else 'Mapterhorn' if name=='terrain' else '')
+    if name=='planetarble':info['attribution']='Planetarble · NASA Blue Marble'
     xs,ys=zip(*(p for ring in rings for p in ring));bounds=[min(xs),min(ys),max(xs),max(ys)]
     for key in ('bounds','center','minzoom','maxzoom'):info.pop(key,None)
     meta=gzip.compress(json.dumps(info).encode())

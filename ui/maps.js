@@ -41,13 +41,21 @@ $('country').onchange=()=>{if(!$('country').value)return;let [n,p]=view.world[+$
 $('preset').onchange=()=>{if(!$('preset').value)return;let [name,b]=presets[+$('preset').value];$('country').value='';mode('pan');show([box(b)],name);if(name==='World overview')$('high').value=6;detail()}
 function detail(){
  invalidate();let v=+$('high').value
+ if(!$('satOptions').hidden){
+ $('detail').textContent=$('source').value==='planetarble'?'Planetarble · NASA Blue Marble. Regional overview only. For buildings, choose custom imagery.':'Use a raster PMTiles file or range URL. Start with a small area at high zoom.'
+ return
+ }
  $('detail').textContent=$('source').value==='terrain'?'Global terrain archive. Shown as elevation colors.':v===15?'Individual buildings where mapped. Best for small areas.':v>=12?'Street and neighborhood detail.':v>=8?'Regional roads and towns.':'Low-detail overview.'
 }
-for(let k of ['low','high']){options($(k),Array.from({length:17},(_,i)=>[i,i]));$(k).onchange=detail}
+for(let k of ['low','high']){options($(k),Array.from({length:21},(_,i)=>[i,i]));$(k).onchange=detail}
 $('source').onchange=()=>{
- let v=$('source').value;$('sourceBox').hidden=['streets','terrain'].includes(v)
+ let v=$('source').value;$('sourceBox').hidden=['streets','terrain','planetarble'].includes(v)
+ $('satOptions').hidden=!['planetarble','satellite'].includes(v)
  $('high').value=v==='terrain'?12:15;detail()
 }
+$('names').onchange=()=>{$('nameSource').hidden=!$('names').checked;invalidate()}
+$('vector').oninput=$('vector').onchange=invalidate
+$('vectorPick').onclick=()=>pick('vector','file')
 $('url').oninput=invalidate;$('url').onchange=invalidate
 $('browse').onclick=()=>pick('url','file');$('choose').onclick=()=>pick('output')
 $('estimate').onclick=async()=>{
@@ -55,13 +63,15 @@ $('estimate').onclick=async()=>{
  invalidate()
  let source=$('sourceBox').hidden?$('source').value:$('url').value.trim()
  if(!source)throw Error('Choose an archive or HTTPS address.')
- result=await task('estimate',{source,rings:view.rings,low:+$('low').value,high:+$('high').value},true)
+ let satellite=!$('satOptions').hidden
+ result=await task('estimate',{source,satellite,labels:satellite&&$('names').checked,labelSource:$('vector').value.trim(),rings:view.rings,low:+$('low').value,high:+$('high').value},true)
  $('metrics').hidden=false;$('metrics').innerHTML='<h2>'+size(result.bytes)+'</h2><p class="small">'+size(result.transfer)+' transfer · '+result.tiles.toLocaleString()+' tiles<br>Zoom '+result.low+'–'+result.high+' · '+result.requests.toLocaleString()+' read groups</p>'
+ if(result.labels)$('metrics').append('Includes '+size(result.labels)+' of labels')
  $('download').disabled=false;$('download').scrollIntoView({block:'nearest'})
 }
 $('download').onclick=async()=>{
  if(!$('output').value&&!await pick('output'))return
- let name=$('name').value+($('source').value==='terrain'?' Terrain':'')
+ let name=$('name').value+($('source').value==='terrain'?' Terrain':!$('satOptions').hidden?' Satellite':'')
  let p=await task('download',{name,out:$('output').value},true)
  $('path').textContent=p;$('result').showModal()
 }

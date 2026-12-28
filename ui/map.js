@@ -34,18 +34,18 @@ function mvt(data){
  }}
  return all
 }
-function tileCanvas(items,z){
- let cn=document.createElement('canvas');cn.width=cn.height=768
+function tileCanvas(items,z,namesOnly=false){
+ let cn=document.createElement('canvas');cn.width=cn.height=namesOnly?1:768
  let c=cn.getContext('2d'),labels=[]
  c.scale(768,768);c.lineCap='round';c.lineJoin='round'
  const rank=f=>({earth:0,landcover:1,landuse:2,natural:2,park:2,water:3,waterway:3,buildings:4,building:4,roads:5,transportation:5,boundaries:6,boundary:6}[f.name]??7)
  for(let f of items.sort((a,b)=>rank(a)-rank(b))){
  let {type,path,name,m,pts}=f,k=m.kind||m.class||'',r=rank(f)
- if(type===3){
+ if(!namesOnly&&type===3){
  c.fillStyle=r===0?'#f7f5ec':r===3?'#a7d2df':r===4?'#d5cec2':/wood|park|garden|grass|forest|nature|tree|green|recreation|scrub|golf/.test(k)?'#caddbd':/sand|beach/.test(k)?'#f8e6bf':/industrial|commercial/.test(k)?'#e9e4df':r<3?'#eeeede':'transparent'
  c.fill(path,'evenodd')
  if(r===4){c.strokeStyle='#beb9b0';c.lineWidth=.45/512;c.stroke(path)}
- }else if(type===2&&[3,5,6,7].includes(r)){
+ }else if(!namesOnly&&type===2&&[3,5,6,7].includes(r)){
  let major=/major|highway|primary|trunk|motorway/.test(k),minor=/path|rail|track|foot|cycle/.test(k)
  let w=r===6?1.2:r===3?1.6:minor?1.15:major?(z>12?6:3):z>=14?4:1.6
  if(r===5&&!minor){c.lineWidth=(w+1.4)/512;c.strokeStyle='#c8c6bd';c.stroke(path)}
@@ -107,13 +107,13 @@ class View{
  fit(bounds){let [w,s,e,n]=bounds,a=project([w,n]),b=project([e,s])
  this.center=a.map((v,i)=>(v+b[i])/2)
  this.z=clamp(Math.log2(Math.min((this.canvas.clientWidth||790)/Math.max(.000001,b[0]-a[0]),(this.canvas.clientHeight||550)/Math.max(.000001,b[1]-a[1]))/610),0,18);this.draw()}
- async fetchTile(id,z,x,y){
- let cache=this.cache
+ async fetchTile(id,z,x,y,namesOnly=false){
+ let cache=namesOnly?this.labelCache:this.cache,map=this.map
  try{
- let r=await fetch('tile?z='+z+'&x='+x+'&y='+y+'&v='+this.map.key)
+ let r=await fetch('tile?z='+z+'&x='+x+'&y='+y+'&v='+map.key+(namesOnly?'&labels=1':''))
  if(r.status===204){cache.set(id,null);return}
  if(!r.ok)throw Error((await r.json()).error)
- if(this.map.type===1)cache.set(id,tileCanvas(mvt(new Uint8Array(await r.arrayBuffer())),z))
+ if(namesOnly||map.type===1)cache.set(id,tileCanvas(mvt(new Uint8Array(await r.arrayBuffer())),z,namesOnly))
  else{
  let im=await createImageBitmap(await r.blob())
  if(this.terrain){
@@ -162,6 +162,18 @@ class View{
  c.drawImage(tile.cn,dx,dy,s+.5,s+.5)
  for(let [u,v,str,score] of tile.labels)labels.push([dx+u*s,dy+v*s,str,score])
  }}
+ if(this.map.labels&&this.showNames){
+ const level=clamp(Math.floor(this.z),this.map.labels.low,this.map.labels.high)
+ const count=2**level,side=this.scale/count,left=this.center[0]*count-w/2/side,top=this.center[1]*count-h/2/side
+ if((Math.ceil(w/side)+1)*(Math.ceil(h/side)+1)<76){
+ for(let x=Math.max(0,Math.floor(left));x<Math.min(count,left+w/side);x++)
+ for(let y=Math.max(0,Math.floor(top));y<Math.min(count,top+h/side);y++){
+ const id=[level,x,y].join('/'),tile=this.labelCache.get(id)
+ if(tile===undefined){this.labelCache.set(id,false);this.fetchTile(id,level,x,y,true)}
+ if(tile)for(let [u,v,str,score] of tile.labels)labels.push([(x-left+u)*side,(y-top+v)*side,str,score])
+ }
+ }
+ }
  let boxes=[];c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'
  for(let [x,y,str,rank] of labels.sort((a,b)=>b[3]-a[3])){
  if(x<0||x>w||y<0||y>h||boxes.length>220)continue

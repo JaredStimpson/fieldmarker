@@ -2,8 +2,9 @@ const view=new View($('map')), colors={Adjusted:'#c44b80',Locked:'#7952bb','Garm
 let fixed={},tool='select',dragBox=null,previewShift=null,focusId=null,restoreIds=null
 let rows=[],visible=[],tracks=[],times={},offsets={},dates={},manual={},meta={},current=null,sel=new Set(),tab='library',projectMap='',src='',out='',recursive=false,back=[],forward=[],dirty=false,version=0,clockTimer,saveTimer,aligning=false,anchor=null,span=null,hover=null,clockBusy=false
 const date=t=>new Date(t*1000).toISOString().slice(0,19).replace('T',' '),currentRow=()=>rows.find(r=>r.id===current),url=(r,b=0)=>'preview?uid='+uid+'&i='+r.id+'&big='+b
-const dataKeys=['terrain','zone','force','keep','elev','limit','type','filter','sort','showTimeline','routes','pins']
+const dataKeys=['showNames','terrain','zone','force','keep','elev','limit','type','filter','sort','showTimeline','routes','pins']
 function projectState(){return {current,selection:[...sel],tab,syncMode,manualMode,map:projectMap,offsets,dates,manual,meta,fixed,tracks:tracks.map(({pts,allPoints,runs,mask,...t})=>t),settings:Object.fromEntries(dataKeys.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))}}
+$('showNames').onchange=()=>{view.showNames=$('showNames').checked;view.draw();saveSoon()}
 $('terrain').onchange=()=>{view.terrain=$('terrain').checked;view.cache=new Map();view.draw();saveSoon()}
 function saveSoon(){if(!uid)return;dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(true),1800)}
 async function save(auto=false){if(!uid)return;if(!auto&&edited.size)$('apply').click();if(busy){if(auto)saveSoon();return}
@@ -16,7 +17,7 @@ function message(title,msg){$('title').textContent=title;$('message').textConten
 qa('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 $('zone').value=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'
 api('zones').then(z=>options($('zones'),z.map(v=>[v,v])))
-$('setup').onclick=$('start').onclick=()=>{$('src').value=src;$('out').value=out;$('recursive').checked=recursive;$('dirs').showModal()}
+$('setup').onclick=$('start').onclick=async()=>{$('src').value=src;$('out').value=out||await api('defaultOutput');$('recursive').checked=recursive;$('dirs').showModal()}
 $('browse').onclick=()=>pick('src');$('target').onclick=()=>pick('out')
 $('scan').onclick=async()=>{if(uid)await save(true);let v=await task('open',{src:$('src').value,out:$('out').value,recursive:$('recursive').checked});$('dirs').close();await initialize(v)}
 $('save').onclick=()=>save()
@@ -29,7 +30,7 @@ async function initialize(v){
  if(!pr.settings){$('type').value=rows.some(jpg)?'jpg':'all';$('filter').value=''}
  $('find').value='';current=pr.current??null
  $('empty').hidden=true;$('layout').hidden=false
- if(v.project){projectMap='';view.map=null;view.cache=new Map();if(pr.map)try{await loadMap(pr.map)}catch(e){toast(e.message)}}
+ if(v.project){projectMap='';$('namesToggle').hidden=true;$('mapCredit').textContent='';view.map=null;view.cache=new Map();if(pr.map)try{await loadMap(pr.map)}catch(e){toast(e.message)}}
  manualMode=pr.manualMode===true;syncMode=!manualMode&&pr.syncMode===true;await clock(true);switchTab(pr.tab||'library');trackList()
  if(pr.tracks?.length)await importTracks(pr.tracks.map(t=>t.path),pr.tracks)
  let ids=restoreIds.filter(i=>visible.some(r=>r.id===i));if(ids.length){sel=new Set(ids);current=sel.has(pr.current)?pr.current:ids[0];selection(true)}
@@ -42,7 +43,14 @@ $('reload').onclick=refreshMaps;$('mapPick').onclick=async()=>{await refreshMaps
 $('download').onclick=()=>api('launch')
 $('other').onclick=async()=>{let path=await api('pick',{kind:'file'});if(path)await loadMap(path)}
 $('load').onclick=()=>loadMap($('maps').value)
-async function loadMap(path){if(!path)return;view.terrain=$('terrain').checked;view.map=await api('load',{path});view.cache=new Map();view.err=false;projectMap=path;view.fit(view.map.bounds);$('atlas').close();$('mapPick').title=path;saveSoon()}
+async function loadMap(path){if(!path)return;view.map=await api('load',{path})
+ if(view.map.labels||/ Satellite z[0-9]+[.]pmtiles$/i.test(path))$('terrain').checked=false
+ view.terrain=$('terrain').checked
+ view.labelCache=new Map()
+ view.showNames=$('showNames').checked
+ $('namesToggle').hidden=!view.map.labels
+ $('mapCredit').textContent=view.map.credit?view.map.credit+' · ':''
+ view.cache=new Map();view.err=false;projectMap=path;view.fit(view.map.bounds);$('atlas').close();$('mapPick').title=path;saveSoon()}
 const jpg=r=>['jpg','jpeg'].includes(r.ext)
 let route={pts:[],runs:[]},syncMode=false,manualMode=false
 function modePane(on){

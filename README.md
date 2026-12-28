@@ -12,7 +12,7 @@ Match photos to a recorded route, review their locations on an offline map, and 
 
 ## Match your first shoot
 
-1. **Directory & output** — Choose two existing folders. Neither may contain the other. Enable **Include subfolders** if needed.
+1. **Directory & output** — Choose your photo folder. Fieldmark creates `metadataOut/` beside the launchers by default. You can browse to another existing output folder. Neither folder may contain the other. Enable **Include subfolders** if needed.
 2. **Library** — Check the photos and capture times. The filter starts on JPEG when available. Switch to **NEF** or **All images** to see other files.
 3. **Map** — Select a local `.pmtiles` file or [download a map](#download-a-map). Click **Use selected map**.
 4. **Tracking** — Choose the time zone the camera clock used, then click **Import GPS** and choose a matching mode below.
@@ -88,6 +88,14 @@ Wait for export to finish and check the report for errors. Earlier exports stay 
 5. Back in **Map**, click **Refresh**, select the archive and click **Use selected map**. For Mapterhorn, enable **Terrarium elevation colors**.
 
 Local maps work offline. Custom remote archives require HTTP range requests and permission to download the data.
+
+### Satellite imagery and labels
+
+Choose **Satellite · global overview** for regional context from [Planetarble](https://github.com/yuiseki/planetarble) (NASA Blue Marble). For detailed photo placement, choose **Satellite · custom PMTiles** and supply a high-resolution raster PMTiles v3 file or a URL that supports byte ranges. Select a small area first. The estimate shows the available imagery zoom range and the combined size of both layers.
+
+Leave **Include street and place names** checked to download Protomaps labels. You can also select an existing vector PMTiles archive for the same area. Clear the checkbox for imagery alone.
+
+Open the satellite map in **Map**. Keep its matching `.labels.pmtiles` file beside it. Fieldmark loads both automatically. **View → Labels** toggles the names independently of **Route** and **Photos** in Tracking and Map review. To add names to an existing raster map, pair files such as `Ventura.pmtiles` and `Ventura.labels.pmtiles`.
 
 ## Map data and credits
 

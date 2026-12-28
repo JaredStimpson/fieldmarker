@@ -8,7 +8,11 @@
 <label>Map name<input id="name" value="Southern California" maxlength="75"></label>
 <details><summary class="small">Edit geographic bounds</summary><div class="pair"><label>West<input id="west" type="number" step="any"></label><label>South<input id="south" type="number" step="any"></label></div><div class="pair"><label>East<input id="east" type="number" step="any"></label><label>North<input id="north" type="number" step="any"></label></div><button id="setBounds" class="full">Set rectangle</button></details>
 <hr><h3 class="step">02 &nbsp; Map and detail</h3>
-<label>Source<select id="source"><option value="streets">Protomaps · streets and buildings</option><option value="terrain">Mapterhorn · elevation</option><option value="satellite">Imagery · custom PMTiles source</option><option value="custom">Other PMTiles file or URL</option></select></label>
+<label>Source<select id="source"><option value="streets">Protomaps · streets and buildings</option><option value="terrain">Mapterhorn · elevation</option><option value="planetarble">Satellite · global overview</option><option value="satellite">Satellite · custom PMTiles</option><option value="custom">Other PMTiles file or URL</option></select></label>
+<div id="satOptions" hidden>
+<label><input type="checkbox" id="names" checked> Include street and place names</label>
+<div id="nameSource"><div class="row"><input class="grow" id="vector" placeholder="Protomaps · automatic" aria-label="Optional vector PMTiles file or URL"><button id="vectorPick" data-i="folder" title="Choose local vector map"></button></div></div>
+</div>
 <div id="sourceBox" hidden><div class="row"><input id="url" class="grow" placeholder="https://… or local file"><button id="browse" data-i="folder" title="Choose archive"></button></div><p class="small">Choose an archive you are authorized to download. HTTPS servers must support range requests.</p></div>
 <div class="pair"><label>Minimum zoom<select id="low"></select></label><label>Maximum zoom<select id="high"></select></label></div>
 <p class="small" id="detail"></p><hr><h3 class="step">03 &nbsp; Save map</h3>

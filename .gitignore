@@ -37,6 +37,7 @@ Fieldmark-report.json
 /photos/
 /tracks/
 /output/
+/metadataOut/
 /exports/
 /upload/
 *.jpg
