@@ -5,6 +5,7 @@ import tracking
 import secrets, webbrowser, subprocess, mimetypes, urllib.request, http.server, time, functools, traceback
 from urllib.parse import urlparse,parse_qs
 MODE='maps' if '--maps' in sys.argv or 'downloader' in Path(sys.executable).stem.lower() else 'photos'
+APP_DIR=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else HOME
 BLOCK=folder(sys.argv[sys.argv.index('--protect')+1]) if '--protect' in sys.argv else None
 key=secrets.token_urlsafe(28)
 state=None;archive=None;overlay=None;mapdir=None;planned=None;download_dir=None
@@ -34,7 +35,7 @@ def listing():
     return dict(**status(),items=state.listing(),sessions=state.recoveries(),source=str(state.src),out=str(state.out))
 def scan(d):
     global state
-    dest=HOME/'metadataOut'
+    dest=APP_DIR/'metadataOut'
     if d['out']==str(dest):
         src=folder(d['src'])
         if dest.resolve()!=dest or src==dest or src in dest.parents or dest in src.parents:
@@ -112,9 +113,9 @@ def action(d):
     if op=='poll':return job.copy()
     if op=='cancel' and MODE=='maps':cancel.set();return True
     if op=='pick':return pick(d['kind'])
-    if op=='defaultOutput':return str(HOME/'metadataOut')
+    if op=='defaultOutput':return str(APP_DIR/'metadataOut')
     if op=='default':
-        dest=HOME/'maps'
+        dest=APP_DIR/'maps'
         if dest.resolve()!=dest:raise ValueError('Maps directory redirected')
         separate(BLOCK if MODE=='maps' else state.src if state else None,dest)
         dest.mkdir(exist_ok=True)
@@ -211,7 +212,7 @@ def action(d):
         if getattr(sys,'frozen',False):cmd=[str(Path(sys.executable).with_name('PMTiles Downloader.exe'))]
         else:cmd=[sys.executable,'-B',str(HOME/'app.py'),'--maps']
         if state:cmd+=['--protect',str(state.src)]
-        subprocess.Popen(cmd,cwd=HOME);return True
+        subprocess.Popen(cmd,cwd=APP_DIR,env={**os.environ,'PYINSTALLER_RESET_ENVIRONMENT':'1'});return True
     if not state or d.get('uid')!=state.uid:raise ValueError('Please reopen the photo folder.')
     if op=='save':return tracking.save(state,d)
     if op=='tracks':return run(lambda:tracking.load(d,progress))
@@ -295,7 +296,7 @@ def main():
         r=tk.Tk();r.withdraw();r.attributes('-topmost',True)
         if sys.argv[-1]=='tracks':
             path=json.dumps(filedialog.askopenfilenames(parent=r,filetypes=[('Location files','*.fit *.gpx *.tcx *.json *.kml *.kmz')]))
-        else:path=filedialog.askdirectory(parent=r,mustexist=True,title='Select folder') if sys.argv[-1]=='folder' else filedialog.askopenfilename(parent=r,filetypes=[('Track workspace','*.fmtrack')] if sys.argv[-1]=='workspace' else [('PMTiles','*.pmtiles')],initialdir=str(HOME/'maps') if sys.argv[-1]=='file' else None)
+        else:path=filedialog.askdirectory(parent=r,mustexist=True,title='Select folder') if sys.argv[-1]=='folder' else filedialog.askopenfilename(parent=r,filetypes=[('Track workspace','*.fmtrack')] if sys.argv[-1]=='workspace' else [('PMTiles','*.pmtiles')],initialdir=str(APP_DIR/'maps') if sys.argv[-1]=='file' else None)
         if sys.stdout is None:
             import msvcrt,ctypes
             get=ctypes.windll.kernel32.GetStdHandle;get.restype=ctypes.c_void_p

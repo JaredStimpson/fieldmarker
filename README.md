@@ -10,6 +10,12 @@ Match photos to a recorded route, review their locations on an offline map, and 
 
 **Run Downloader.bat** opens the separate PMTiles downloader. You can skip it if you already have a map or just want to use the bundled world outline.
 
+## Build Windows executables
+
+On Windows with Python 3.10+ and Tcl/Tk, double-click **Build Desktop.bat**. It installs build tools in `.build-env` and writes a fresh folder under `dist/`. Keep **Fieldmark Track.exe** and **PMTiles Downloader.exe** together with their original names. Both use the same bundled application and select the interface from the filename. The target PC needs no Python installation. Keep the folder writable for `maps/` and `metadataOut/`.
+
+The [Docker branch](https://github.com/JaredStimpson/fieldmarker/tree/docker) includes the Ubuntu server build and Dockhand setup.
+
 ## Match your first shoot
 
 1. **Directory & output** — Choose your photo folder. Fieldmark creates `metadataOut/` beside the launchers by default. You can browse to another existing output folder. Neither folder may contain the other. Enable **Include subfolders** if needed.
