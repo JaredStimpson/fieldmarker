@@ -10,6 +10,7 @@ services:
       - "${BIND_IP:-127.0.0.1}:${FIELD_PORT:-8787}:8080"
     environment:
       FIELDMARK_PASSWORD: "${FIELDMARK_PASSWORD:?Set FIELDMARK_PASSWORD in the stack environment}"
+      TZ: "${TZ:-UTC}"
       ARCHIVE_HOSTS: "${ARCHIVE_HOSTS:-}"
     read_only: true
     cap_drop: [ALL]
@@ -27,7 +28,6 @@ services:
       - type: bind
         source: /REPLACE/tracks
         target: /tracks
-        read_only: true
         bind:
           create_host_path: false
       - type: bind
@@ -38,5 +38,15 @@ services:
       - type: bind
         source: /REPLACE/metadataOut
         target: /metadataOut
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /REPLACE/saves
+        target: /saves
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /REPLACE/cache
+        target: /cache
         bind:
           create_host_path: false

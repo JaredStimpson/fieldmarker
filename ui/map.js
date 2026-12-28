@@ -95,8 +95,19 @@ class View{
  else if(t.mode==='move'||!t.drag)this.onclick?.(v)
  this.draw()}
  new ResizeObserver(()=>this.draw()).observe(canvas)
- api('regions').then(a=>{this.regions=a;this.draw()})
- api('world').then(a=>{this.world=a;this.draw();this.ready?.(a)})
+ this.isEditor=!!$('layout')
+ if(!this.isEditor){
+  api('regions').then(a=>{this.regions=a;this.draw()})
+  this.loadWorld()
+ }
+ }
+ loadWorld(){
+  if(this.world||this.worldTask)return
+  const controller=this.worldTask=new AbortController()
+  api('world',{},controller.signal).then(data=>{
+   if(controller.signal.aborted)return
+   this.world=data;this.draw();this.ready?.(data)
+  }).catch(e=>{if(!controller.signal.aborted)toast(e.message)})
  }
  get scale(){return 512*2**this.z}
  xy(v){let [x,y]=project(v);return [(x-this.center[0])*this.scale+this.w/2,(y-this.center[1])*this.scale+this.h/2]}
@@ -107,33 +118,61 @@ class View{
  fit(bounds){let [w,s,e,n]=bounds,a=project([w,n]),b=project([e,s])
  this.center=a.map((v,i)=>(v+b[i])/2)
  this.z=clamp(Math.log2(Math.min((this.canvas.clientWidth||790)/Math.max(.000001,b[0]-a[0]),(this.canvas.clientHeight||550)/Math.max(.000001,b[1]-a[1]))/610),0,18);this.draw()}
+ releaseTiles(){
+  if(this.isEditor){
+   this.worldTask?.abort();this.worldTask=null;this.world=null
+  }
+  this.requests?.abort()
+  this.requests=new AbortController()
+  for(const cache of [this.cache,this.labelCache]){
+   if(!cache)continue
+   for(const tile of cache.values())this.dispose(tile)
+   cache.clear()
+  }
+  this.cache=new Map();this.labelCache=new Map()
+  this.canvas.width=this.canvas.height=1
+ }
+ dispose(tile){
+  if(!tile?.cn)return
+  if(tile.cn.close)tile.cn.close()
+  else tile.cn.width=tile.cn.height=1
+ }
  async fetchTile(id,z,x,y,namesOnly=false){
+ const {signal}=this.requests??=new AbortController()
  let cache=namesOnly?this.labelCache:this.cache,map=this.map
  try{
- let r=await fetch('tile?z='+z+'&x='+x+'&y='+y+'&v='+map.key+(namesOnly?'&labels=1':''))
+ let r=await fetch('tile?z='+z+'&x='+x+'&y='+y+'&v='+map.key+(namesOnly?'&labels=1':''),{signal})
  if(r.status===204){cache.set(id,null);return}
  if(!r.ok)throw Error((await r.json()).error)
  if(namesOnly||map.type===1)cache.set(id,tileCanvas(mvt(new Uint8Array(await r.arrayBuffer())),z,namesOnly))
  else{
  let im=await createImageBitmap(await r.blob())
+ if(signal.aborted){im.close();return}
  if(this.terrain){
  let c=document.createElement('canvas');c.width=im.width;c.height=im.height
  let g=c.getContext('2d');g.drawImage(im,0,0);let img=g.getImageData(0,0,c.width,c.height),d=img.data
  for(let i=0;i<d.length;i+=4){let h=d[i]*256+d[i+1]+d[i+2]/256-32768,v=clamp(Math.sqrt(Math.max(0,h)/4200),0,1)
  d[i]=h<0?125:112+140*v;d[i+1]=h<0?170:160+70*v;d[i+2]=h<0?190:116+80*v}
- g.putImageData(img,0,0);im=c}
+ g.putImageData(img,0,0);im.close();im=c}
  cache.set(id,{cn:im,labels:[]})
  }
- }catch(e){cache.set(id,null);if(!this.err)toast('Map tile: '+e.message);this.err=true}
- finally{while(cache.size>78)cache.delete(cache.keys().next().value);this.draw()}
+ }catch(e){if(signal.aborted)return;cache.set(id,null);if(!this.err)toast('Map tile: '+e.message);this.err=true}
+ finally{
+  if(signal.aborted)this.dispose(cache.get(id))
+  else{
+   while(cache.size>78){const oldest=cache.keys().next().value;this.dispose(cache.get(oldest));cache.delete(oldest)}
+   this.draw()
+  }
+ }
  }
  draw(){if(this.frame)return;this.frame=requestAnimationFrame(()=>{this.frame=0;this.paint()})}
  paint(){
  let {canvas,c}=this,w=this.w=canvas.clientWidth,h=this.h=canvas.clientHeight
- if(!w||!h)return
+ if(!w||!h||document.hidden)return
  let ratio=Math.min(2,devicePixelRatio);canvas.width=w*ratio;canvas.height=h*ratio;c.scale(ratio,ratio)
  c.fillStyle='#a9cfda';c.fillRect(0,0,w,h)
  const ring=(a)=>{c.beginPath();for(let p of a)c.lineTo(...this.xy(p));c.closePath();c.fill();c.stroke()}
+ if(!this.map||this.z<5)this.loadWorld()
  if(this.world&&(!this.map||this.z<5)){
  c.fillStyle='#eef0df';c.strokeStyle='#9caea1';c.lineWidth=.75
  for(let [country,polys] of this.world)for(let poly of polys)ring(poly[0])

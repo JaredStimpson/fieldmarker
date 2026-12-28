@@ -46,14 +46,20 @@ class Handler(app.Handler):
             name = url.path.removeprefix('/downloader/' if maps else '/')
             q = parse_qs(url.query)
             if post:
-                if name != 'api' or self.headers.get_content_type() != 'application/json':
+                upload = name=='upload' and self.headers.get_content_type()=='application/octet-stream'
+                if not upload and (name != 'api' or self.headers.get_content_type() != 'application/json'):
                     return self.send(b'Forbidden','text/plain',403)
                 origin = urlsplit(self.headers.get('Origin',''))
                 if origin.scheme not in ('http','https') or origin.netloc != self.headers.get('Host'):
                     return self.send(b'Forbidden','text/plain',403)
                 size = int(self.headers['Content-Length'])
+                if upload:
+                    return self.send(app.enc(mounts.upload(q['kind'][0],q['name'][0],size,self.rfile)))
                 if not 0 < size <= 16000000:raise ValueError('Invalid request size')
                 d = app.json.loads(self.rfile.read(size))
+                if d.get('op')=='remove':
+                    with app.lock,downloader.lock:
+                        return self.send(app.enc(mounts.remove(d,app,downloader)))
                 with engine.lock:
                     result = mounts.dispatch(engine,d)
                 return self.send(app.enc(result))
@@ -83,9 +89,9 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == '__main__':
-    for root in (mounts.PHOTOS,mounts.TRACKS,mounts.OUTPUT,mounts.MAPS):
+    for root in (mounts.PHOTOS,*mounts.writable().values()):
         mode = os.R_OK | os.X_OK
-        if root in (mounts.OUTPUT,mounts.MAPS):mode |= os.W_OK
+        if root!=mounts.PHOTOS:mode |= os.W_OK
         if not root.is_dir() or not os.access(root,mode):
             raise SystemExit(f'Check mount and permissions for {root} (uid {os.getuid()}, gid {os.getgid()})')
     with Server(('0.0.0.0',8080),os.environ.pop('FIELDMARK_PASSWORD','')) as server:

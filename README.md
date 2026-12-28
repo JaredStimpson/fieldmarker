@@ -2,7 +2,7 @@
 
 Run the photo editor and PMTiles downloader on one Ubuntu server. Open them from a browser. The server reads photos and GPS files from mounted folders and writes maps, workspaces, recovery snapshots and exports back to the host.
 
-This branch supports **one active editing session**. Use one editor tab at a time. The downloader can run in a second tab. Closing the browser leaves the service running. Save before refreshing or closing, then use **Open workspace** to resume. For the Windows application, see [main](https://github.com/JaredStimpson/fieldmarker/tree/main).
+This branch supports **one active editing session**. Use one editor tab at a time. Use **Map downloader** at the top to switch to the downloader and back in the same tab. Closing the browser leaves the service running. Save before refreshing or closing, then use **Open workspace** to resume. For the Windows application, see [main](https://github.com/JaredStimpson/fieldmarker/tree/main).
 
 Server-specific code lives in `docker/`. The Dockerfile combines it with the shared photo, tracking and map code at build time. Run the build from the repository root.
 
@@ -19,21 +19,23 @@ docker image inspect fieldmarker:local --format '{{.Id}}'
 
 The script builds `fieldmarker:local` and runs an isolated check using temporary data. It exercises login, browsing, photo preview, workspace recovery, GPX import, JPEG plus XMP export and offline map extraction. Use the same Docker daemon for the build and stack. If building on a different machine of the same CPU architecture, transfer the image with `docker save -o fieldmarker.tar fieldmarker:local` and run `docker load -i fieldmarker.tar` on the server.
 
-## Prepare four server folders
+## Prepare six server folders
 
-Replace the four `source:` values in [compose.yaml](compose.yaml) with existing absolute paths on the Docker host. Keep the container targets fixed so saved workspaces can find their files. Use separate folders. Keep both writable locations outside the photo and recording trees, including any aliases through network shares.
+Replace the six `source:` values in [compose.yaml](compose.yaml) with existing absolute paths on the Docker host. Keep the container targets fixed so saved workspaces can find their files. Use separate folders. Keep all writable mounts outside the photo library and separate from each other, including any aliases through network shares.
 
 | Container path | Access | What belongs here |
 | --- | --- | --- |
 | `/photos` | Read only | Original photo library, including shoot subfolders and existing sidecars |
-| `/tracks` | Read only | Garmin activities, GPX, TCX, KML, KMZ and Google Timeline JSON |
-| `/maps` | Read and write | Existing and downloaded PMTiles, satellite label companions and city indexes |
-| `/metadataOut` | Read and write | Export folders, reports, saved workspaces and automatic recovery snapshots |
+| `/tracks` | Read and write | Garmin activities, GPX, TCX, KML, KMZ and Google Timeline JSON |
+| `/maps` | Read and write | Existing and downloaded PMTiles, satellite label companions |
+| `/metadataOut` | Read and write | Export folders and reports |
+| `/saves` | Read and write | Named workspaces with pending edits |
+| `/cache` | Read and write | Previous recovery copies and the city index |
 
-For example, to create three new folders under your Ubuntu account, run the following. Use your existing library for the fourth mount.
+For example, to create five new folders under your Ubuntu account, run the following. Use your existing library for the sixth mount.
 
 ```sh
-mkdir -p "$HOME/fieldmark-data/tracks" "$HOME/fieldmark-data/maps" "$HOME/fieldmark-data/metadataOut"
+mkdir -p "$HOME/fieldmark-data/tracks" "$HOME/fieldmark-data/maps" "$HOME/fieldmark-data/metadataOut" "$HOME/fieldmark-data/saves" "$HOME/fieldmark-data/cache"
 realpath "$HOME/fieldmark-data/"*
 id -u
 id -g
@@ -45,7 +47,7 @@ Use the last line of output as a private password. The container defaults to UID
 ## Deploy with Dockhand
 
 1. Select the environment where you built the image. Confirm **Images** lists `fieldmarker:local`.
-2. Open **Stacks → Create stack**, enter `fieldmarker`, and paste [compose.yaml](compose.yaml) into the editor. Replace all four `/REPLACE/…` paths.
+2. Open **Stacks → Create stack**, enter `fieldmarker`, and paste [compose.yaml](compose.yaml) into the editor. Replace all six `/REPLACE/…` paths.
 3. In the stack environment panel set **FIELDMARK_PASSWORD** to your generated password. Set **PUID** and **PGID** if needed. Optionally change **FIELD_PORT** from 8787.
 4. Leave **Pull images** off. The YAML uses `pull_policy: never`. Deploy the stack and check the container logs for the listening message. If a folder fails the startup check, correct the host path or permissions.
 5. The default binding is localhost on the server. From your computer, open a terminal and run the following command with your SSH account and server address. Keep the terminal open while using the app.
@@ -61,9 +63,17 @@ For direct access through a private VPN, set **BIND_IP** to the server's VPN IPv
 ## Updates and troubleshooting
 
 - **Update** — Save your workspace. In the cloned folder run `git pull --ff-only` and `sh build.sh`. In Dockhand recreate the container with **Pull images** off. A restart alone keeps the old image.
-- **Image missing** — Verify the tag and Docker environment. You can also manage the stack through Compose directly. Edit the same four paths, export `FIELDMARK_PASSWORD` in your shell and run `docker compose up -d --pull never`.
-- **File picker** — Browse the mounted server folders. Copy GPS recordings to the host tracks folder before importing them. A desktop workspace referencing Windows drive letters cannot be opened directly on Ubuntu.
+- **Image missing** — Verify the tag and Docker environment. You can also manage the stack through Compose directly. Edit the same six paths, export `FIELDMARK_PASSWORD` in your shell and run `docker compose up -d --pull never`.
+- **File picker** — Browse the mounted server folders. Choose **Import GPS → Upload recordings** or **Map → Upload maps** to transfer files from the browser. Existing filenames are skipped and the existing copy is selected. A desktop workspace referencing Windows drive letters cannot be opened directly on Ubuntu.
 - **Custom maps** — Put local archives under `/maps`. For custom URLs set **ARCHIVE_HOSTS** to a comma-separated list of trusted HTTPS hostnames, including any redirect hosts. The built-in sources are already configured. Use a filesystem that supports hard links for map downloads.
+
+## Upgrading from the four-mount configuration
+
+Save your current work first. Create separate host folders for saves and cache, add the two new mounts from [compose.yaml](compose.yaml), and allow writes to `/tracks`. Keep `/photos` read only. The container checks all six mounts on startup. You can keep the existing Git build context in Dockhand. Enable **Build images** and leave **Pull images** off when redeploying.
+
+Use **Files** to browse saves, tracks, maps, exports and cache. The trash icon permanently deletes the confirmed item, including all descendants for folders. Clear the active workspace first to release files in use. Original photo folders are excluded. Saved workspaces reference files by path, so deleting referenced maps or recordings affects future sessions.
+
+Drag the dividers beside a panel or above or below a preview, filmstrip or timeline to resize it. Double-click a divider to reset it. Sizes are remembered by the browser.
 
 ## Match your first shoot
 
@@ -123,7 +133,7 @@ Time shifts skip locked photos, manual pins and retained GPS. Use **Place on pat
 
 ## Save and export
 
-**Save** creates a new `.fmtrack` workspace in the output folder. Resume with **Open workspace**. After a crash, open the newest intact snapshot in the output folder's `Track recovery` directory. Keep the original photos, recordings and map in place. Workspaces contain private paths and coordinates.
+The name at the top defaults to the selected photo folder. **Save** and autosave update one file in `/saves`. Changing the name saves a new copy. Name collisions get a numeric suffix. **Open workspace** lists saves, **Recovery** opens previous versions in `/cache/recovery`, and **Old exports** opens older workspaces from `/metadataOut`. **Clear Workspace** saves pending edits and releases the current session. Keep the original photos, recordings and map in place. Workspaces contain private paths and coordinates.
 
 **Process** counts photos with pending locations, metadata edits or explicit time changes. Existing GPS alone does not count. Choose **All filtered photos** or **Selected photos**.
 
@@ -132,7 +142,7 @@ Time shifts skip locked photos, manual pins and retained GPS. Use **Place on pat
 | XMP only | Sidecars with all pending edits, including edited capture times. |
 | XMP + JPEG copies | JPEG copies with explicit time edits in EXIF and remaining edits in XMP. JPEGs without time edits are copied unchanged. Other formats are skipped. |
 
-Wait for export to finish and check the report for errors. Earlier exports stay in place.
+Exports use `YYYY-MM-DD HH-MM-SS - Workspace name`. Set `TZ` to an IANA time zone for local export times. The default is UTC. Wait for export to finish and check the report for errors. Earlier exports stay in place.
 
 ## Download a map
 

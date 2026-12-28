@@ -3,12 +3,38 @@ let fixed={},tool='select',dragBox=null,previewShift=null,focusId=null,restoreId
 let rows=[],visible=[],tracks=[],times={},offsets={},dates={},manual={},meta={},current=null,sel=new Set(),tab='library',projectMap='',src='',out='',recursive=false,back=[],forward=[],dirty=false,version=0,clockTimer,saveTimer,aligning=false,anchor=null,span=null,hover=null,clockBusy=false
 const date=t=>new Date(t*1000).toISOString().slice(0,19).replace('T',' '),currentRow=()=>rows.find(r=>r.id===current),url=(r,b=0)=>'preview?uid='+uid+'&i='+r.id+'&big='+b
 const dataKeys=['showNames','terrain','zone','force','keep','elev','limit','type','filter','sort','showTimeline','routes','pins']
-function projectState(){return {current,selection:[...sel],tab,syncMode,manualMode,map:projectMap,offsets,dates,manual,meta,fixed,tracks:tracks.map(({pts,allPoints,runs,mask,...t})=>t),settings:Object.fromEntries(dataKeys.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))}}
+function projectState(){return {workspaceName:$('workspaceName').value,current,selection:[...sel],tab,syncMode,manualMode,map:projectMap,offsets,dates,manual,meta,fixed,tracks:tracks.map(({pts,allPoints,runs,mask,...t})=>t),settings:Object.fromEntries(dataKeys.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))}}
 $('showNames').onchange=()=>{view.showNames=$('showNames').checked;view.draw();saveSoon()}
-$('terrain').onchange=()=>{view.terrain=$('terrain').checked;view.cache=new Map();view.draw();saveSoon()}
-function saveSoon(){if(!uid)return;dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(true),1800)}
-async function save(auto=false){if(!uid)return;if(!auto&&edited.size)$('apply').click();if(busy){if(auto)saveSoon();return}
- let path=await api('save',{auto,project:projectState()});dirty=false;if(!auto)message('Workspace saved',path)}
+$('terrain').onchange=()=>{view.terrain=$('terrain').checked;view.releaseTiles();view.draw();saveSoon()}
+let saving=Promise.resolve(),revision=0
+function saveSoon(){
+ if(!uid)return
+ dirty=true;revision++;clearTimeout(saveTimer)
+ saveTimer=setTimeout(()=>save(true).catch(e=>toast(e.message)),1800)
+}
+function save(auto=false){
+ if(!uid)return
+ if(!auto&&edited.size)$('apply').click()
+ if(busy){if(auto)saveSoon();return}
+ clearTimeout(saveTimer)
+ const session=uid
+ const write=async()=>{
+  if(session!==uid)return
+  const rev=revision,project=projectState()
+  const path=await api('save',{auto,project})
+  if(session!==uid)return
+  if($('workspaceName').value===project.workspaceName)$('workspaceName').value=path.split('/').pop().slice(0,-8)
+  if(rev===revision)dirty=false
+  if(!auto)message('Workspace saved',path)
+ }
+ saving=saving.catch(()=>{}).then(write)
+ return saving
+}
+async function flushWorkspace(){
+ if(edited.size)$('apply').click()
+ if(uid&&dirty)await save(true)
+ else await saving.catch(()=>{})
+}
 function snapshot(){return JSON.stringify({offsets,dates,manual,meta,fixed,zone:$('zone').value,force:$('force').checked})}
 function remember(){back.push(snapshot());if(back.length>45)back.shift();forward=[]}
 function historyStep(a,b){if(!a.length)return;b.push(snapshot());let s=JSON.parse(a.pop());({offsets,dates,manual,meta,fixed}=s);$('zone').value=s.zone;$('force').checked=s.force;clock(true);saveSoon()}
@@ -19,38 +45,46 @@ $('zone').value=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'
 api('zones').then(z=>options($('zones'),z.map(v=>[v,v])))
 $('setup').onclick=$('start').onclick=async()=>{$('src').value=src;$('out').value=out||await api('defaultOutput');$('recursive').checked=recursive;$('dirs').showModal()}
 $('browse').onclick=()=>pick('src');$('target').onclick=()=>pick('out')
-$('scan').onclick=async()=>{if(uid)await save(true);let v=await task('open',{src:$('src').value,out:$('out').value,recursive:$('recursive').checked});$('dirs').close();await initialize(v)}
+$('scan').onclick=async()=>{await flushWorkspace();let v=await task('open',{src:$('src').value,out:$('out').value,recursive:$('recursive').checked});$('dirs').close();await initialize(v)}
 $('save').onclick=()=>save()
-$('resume').onclick=$('open').onclick=async()=>{let path=await chooseServer('workspace');if(path){if(uid)await save(true);await initialize(await task('resume',{path}))}}
+$('resume').onclick=$('open').onclick=async()=>{let path=await chooseServer('workspace');if(path){await flushWorkspace();await initialize(await task('resume',{path}))}}
 async function initialize(v){
+ unloadMedia();clipboard=null;dirty=false;activeRange='';gesture=panDrag=dragBox=null
+ $('choices').replaceChildren();$('tracks').replaceChildren()
  clearTimeout(saveTimer);clearTimeout(clockTimer);version++;uid=v.uid;src=v.source;out=v.out;recursive=v.recursive??$('recursive').checked
  edited.clear();rows=v.items.filter(r=>r.editable);byId=new Map(rows.map(r=>[r.id,r]));let pr=v.project||{}
+ $('workspaceName').disabled=false
+ $('workspaceName').value=pr.workspaceName||src.split('/').pop()
+ $('downloader').hidden=true;$('mapScreen').classList.remove('active')
  fixed=pr.fixed||{};restoreIds=pr.selection||[];previewShift=null;focusId=null;tracks=[];dates=pr.dates||{};offsets=pr.offsets||{};manual=pr.manual||{};meta=pr.meta||{};back=[];forward=[];span=anchor=hover=null;aligning=false;sel.clear();times={}
  for(let [k,v] of Object.entries(pr.settings||{}))if(dataKeys.includes(k)){let el=$(k);el[el.type==='checkbox'?'checked':'value']=v}
  if(!pr.settings){$('type').value=rows.some(jpg)?'jpg':'all';$('filter').value=''}
  $('find').value='';current=pr.current??null
  $('empty').hidden=true;$('layout').hidden=false
- if(v.project){projectMap='';$('namesToggle').hidden=true;$('mapCredit').textContent='';view.map=null;view.cache=new Map();if(pr.map)try{await loadMap(pr.map)}catch(e){toast(e.message)}}
+ if(v.project){projectMap='';$('namesToggle').hidden=true;$('mapCredit').textContent='';view.map=null;view.releaseTiles();if(pr.map)try{await loadMap(pr.map)}catch(e){toast(e.message)}}
  manualMode=pr.manualMode===true;syncMode=!manualMode&&pr.syncMode===true;await clock(true);switchTab(pr.tab||'library');trackList()
  if(pr.tracks?.length)await importTracks(pr.tracks.map(t=>t.path),pr.tracks)
  let ids=restoreIds.filter(i=>visible.some(r=>r.id===i));if(ids.length){sel=new Set(ids);current=sel.has(pr.current)?pr.current:ids[0];selection(true)}
  restoreIds=null
  if(pr.changed)message('Workspace changes',pr.changed+' missing or changed images. Their saved overrides were skipped.')
  if(!rows.length)toast('No readable photos found.')
+ $('statusBar').hidden=false
+ if(!v.project&&rows.length)saveSoon()
+ channel?.postMessage({uid})
 }
 async function refreshMaps(){let path=await api('default'),files=await api('maps',{path});$('paths').textContent=path;options($('maps'),files.map(f=>[f,f.split(/[\\/]/).pop()]),files.length?'':'No maps downloaded');if(files.includes(projectMap))$('maps').value=projectMap}
 $('reload').onclick=refreshMaps;$('mapPick').onclick=async()=>{await refreshMaps();$('atlas').showModal()}
-$('download').onclick=()=>window.open('/downloader/','_blank','noopener')
+$('download').onclick=()=>{$('atlas').close();showDownloader()}
 $('other').onclick=async()=>{let path=await chooseServer('file');if(path)await loadMap(path)}
 $('load').onclick=()=>loadMap($('maps').value)
 async function loadMap(path){if(!path)return;view.map=await api('load',{path})
  if(view.map.labels||/ Satellite z[0-9]+[.]pmtiles$/i.test(path))$('terrain').checked=false
  view.terrain=$('terrain').checked
- view.labelCache=new Map()
+
  view.showNames=$('showNames').checked
  $('namesToggle').hidden=!view.map.labels
  $('mapCredit').textContent=view.map.credit?view.map.credit+' · ':''
- view.cache=new Map();view.err=false;projectMap=path;view.fit(view.map.bounds);$('atlas').close();$('mapPick').title=path;saveSoon()}
+ view.releaseTiles();view.err=false;projectMap=path;view.fit(view.map.bounds);$('atlas').close();$('mapPick').title=path;saveSoon()}
 const jpg=r=>['jpg','jpeg'].includes(r.ext)
 let route={pts:[],runs:[]},syncMode=false,manualMode=false
 function modePane(on){
@@ -167,9 +201,17 @@ function trackList(){
  el.querySelector('input').onchange=e=>{t.on=e.target.checked;updateTracks()}
  let [a,b,c]=el.querySelectorAll('button');a.title='Switch priority group';a.style.color=t.google?'#80baff':'#79e1bd';a.onclick=()=>{t.google=!t.google;segments(t);updateTracks()};b.onclick=()=>fitRoute([t]);c.onclick=()=>{tracks=tracks.filter(q=>q!==t);updateTracks()};$('tracks').append(el)}
 }
-const lazy=new IntersectionObserver(entries=>{for(let {target:im,isIntersecting} of entries){if(isIntersecting)im.src=im.dataset.src;else im.removeAttribute('src')}},{rootMargin:'450px'})
+const lazy=new IntersectionObserver(entries=>{for(let {target:im,isIntersecting} of entries){if(isIntersecting&&im.isConnected&&!document.hidden&&$('downloader').hidden)im.src=im.dataset.src;else im.removeAttribute('src')}},{rootMargin:'450px'})
 let layoutKey='',edited=new Set()
 function switchTab(name){
+ stopHover()
+ if(!$('downloader').hidden){
+  $('downloader').hidden=true;$('mapScreen').classList.remove('active')
+  $('layout').hidden=!uid;$('empty').hidden=!!uid;$('statusBar').hidden=false
+ }
+ if(!uid){$('layout').hidden=true;$('empty').hidden=false;return}
+ if(name==='library')view.releaseTiles()
+ 
  if(edited.size)$('apply').click()
  cancelShift();focusId=null;tab=name;tool=name==='tracking'&&syncMode?'sync':manualMode?'place':'select';$('metaPanel').open=name==='library';aligning=syncMode&&name==="tracking";qa('[data-tab]').forEach(b=>b.classList.toggle('active',name===b.dataset.tab))
  for(let id of ['grid','sync','timePanel','box','detail','strip'])$(id).hidden=!({grid:['library'],sync:['tracking'],timePanel:['tracking'],box:['tracking','review'],detail:['library','review'],strip:['review']}[id].includes(name))
@@ -185,8 +227,8 @@ function render(scroll=false){
  if(!allowed.has(current))current=sel.size?[...sel][0]:visible[0]?.id??null
  if(!sel.size&&current!=null)sel.add(current)
  let key=uid+tab+visible.map(r=>r.id).join(',')
- if(key!==layoutKey){
- lazy.disconnect();layoutKey=key;$('grid').replaceChildren();$('strip').replaceChildren()
+ if(key!==layoutKey&&!document.hidden&&$('downloader').hidden){
+ releaseShots();layoutKey=key
  if(tab!=='tracking'){
  let host=$(tab==='library'?'grid':'strip'),frag=document.createDocumentFragment()
  for(let r of visible){let b=document.createElement('button');b.className='shot';b.dataset.id=r.id
@@ -224,19 +266,22 @@ function detail(){
  $('timeTitle').textContent='Capture time · '+sel.size+' selected'
  $('exact').value=(times[current]?.[1]||'').replace(/[+-]\d\d:\d\d$/,'').slice(0,23)
  $('detail').hidden=tab==='tracking'||!r
+ if(tab==='tracking'||!r)$('big').removeAttribute('src')
  if(!r){$('selected').textContent='No photo selected';return}
  let time=times[current]?.[1]||'No time',summary=esc(r.name)+'<br>'+esc(r.m.date||'No time')+'<br>→ '+esc(time)+'<br>'+esc(r.status)+(r.track?' · '+esc(r.track.name)+' · '+r.gap.toFixed(1)+'s gap':'')
- $('selected').innerHTML='<img style="width:100%;height:'+(aligning||manualMode?175:110)+'px;object-fit:contain" src="'+url(r)+'"><br>'+summary+'<br>'+(manualMode?sel.size+' selected':Object.keys(times).length+' timed photos')
+ if(tab!=='tracking'||document.hidden||!$('downloader').hidden)$('selected').replaceChildren()
+ else $('selected').innerHTML='<img style="width:100%;height:'+(aligning||manualMode?175:110)+'px;object-fit:contain" src="'+url(r,1)+'"><br>'+summary+'<br>'+(manualMode?sel.size+' selected':Object.keys(times).length+' timed photos')
  if(fixed[current]?.time!=null)summary+='<br>Route time · '+date(fixed[current].time)+' UTC'
  $('name').textContent=r.name;$('info').innerHTML=summary.slice(summary.indexOf('<br>')+4)+'<br>'+(r.pt?r.pt[1].toFixed(6)+', '+r.pt[0].toFixed(6)+(r.pt[2]!=null?' · '+r.pt[2].toFixed(1)+' m':''):'No location')
- $('big').src=url(r,1);neighborInfo(r)
+ if(tab!=='tracking'&&!document.hidden&&$('downloader').hidden&&$('big').getAttribute('src')!==url(r,1))$('big').src=url(r,1)
+ neighborInfo(r)
  $('batch').textContent='Metadata · '+sel.size+' selected';edited.clear()
  for(let k of metaKeys){let values=new Set([...sel].map(i=>({...byId.get(i).m,...meta[i]})[k]??''));$(k).value=values.size===1?[...values][0]:'';$(k).placeholder=values.size>1?'Mixed values':''}
  $('metadata').innerHTML='<small>'+esc([r.m.camera,r.m.lens,r.m.iso?'ISO '+r.m.iso:'',r.issue].filter(Boolean).join(' · '))+'</small>'
 }
 metaKeys.forEach(k=>$(k).oninput=()=>edited.add(k))
 $('apply').onclick=()=>{if(!edited.size)return;remember();for(let i of sel)for(let k of edited)(meta[i]??={})[k]=$(k).value;edited.clear();updatePool();saveSoon();toast('Pending metadata applied')}
-$('big').onclick=()=>{$('large').src=$('big').src;$('zoom').showModal()};$('zoom').onclick=()=>$('zoom').close()
+$('big').onclick=()=>{$('large').src=url(currentRow(),1);$('zoom').showModal()};$('zoom').onclick=()=>$('zoom').close()
 function assign(p){
  if(p===undefined)return revertGroup()
  let ids=[...sel].filter(i=>!fixed[i]?.locked)
@@ -659,7 +704,20 @@ function timeline(){
  }
 }
 new ResizeObserver(timeline).observe(line)
+let hoverTimer,pendingHover
+function stopHover(){
+ clearTimeout(hoverTimer);hoverTimer=pendingHover=null
+}
 function hoverPhoto(r){
+ if(!r){stopHover();displayHover(null);return}
+ pendingHover=r
+ if(!hoverTimer)hoverTimer=setTimeout(()=>{
+  const row=pendingHover
+  stopHover();displayHover(row)
+ },50)
+}
+function displayHover(r){
+ if(document.hidden||!$('downloader').hidden||!uid)return
  if(focusId===(r?.id??null))return
  focusId=r?.id??null
  let q=r||currentRow();if(!q)return
@@ -765,7 +823,7 @@ $('go').onclick=async()=>{
 }
 let clipboard=null
 document.addEventListener('keydown',e=>{
- if(navKey(e)||keyMove(e))return
+ if(!$('downloader').hidden||navKey(e)||keyMove(e))return
  if(e.target===$('slide')&&e.ctrlKey&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$(e.key.toLowerCase()==='z'?'undo':'redo').click();return}
  if(document.querySelector('dialog[open]')||!uid||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return
  let k=e.key.toLowerCase()
@@ -783,4 +841,105 @@ document.addEventListener('keydown',e=>{
  if(k==='arrowright'||k==='arrowleft'||k==='n'){e.preventDefault();advance(k==='arrowleft'||e.shiftKey?-1:1,k==='n')}
  if(k==='r')assign(undefined);if(k==='f')locate()
 })
-window.addEventListener('pagehide',()=>{if(uid&&dirty)navigator.sendBeacon('api',new Blob([JSON.stringify({uid,op:'save',auto:true,project:projectState()})],{type:'application/json'}))})
+window.addEventListener('pagehide',()=>{if(uid&&dirty&&!busy)navigator.sendBeacon('api',new Blob([JSON.stringify({uid,op:'save',auto:true,project:projectState()})],{type:'application/json'}))})
+
+function releaseShots(){
+ lazy.disconnect()
+ for(const im of qa('.shot img'))im.removeAttribute('src')
+ $('grid').replaceChildren();$('strip').replaceChildren();layoutKey=''
+}
+function unloadMedia(){
+ stopHover()
+ releaseShots();view.releaseTiles()
+ $('big').removeAttribute('src');$('large').removeAttribute('src')
+ $('selected').replaceChildren()
+ line.width=line.height=1
+}
+$('zoom').onclose=()=>$('large').removeAttribute('src')
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('fieldmark-editor'):null
+if(channel)channel.onmessage=e=>{
+ if(uid&&uid!==e.data.uid){
+  clearTimeout(saveTimer);uid='';dirty=false;unloadMedia()
+  location.reload()
+ }
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  if(edited.size)$('apply').click()
+  if(dirty&&!busy)save(true).catch(e=>toast(e.message))
+  unloadMedia()
+ }else if(uid&&$('downloader').hidden){
+  focusId=null;render(true);view.draw();timeline()
+  if($('zoom').open&&currentRow())$('large').src=url(currentRow(),1)
+ }
+})
+function showDownloader(){
+ if(edited.size)$('apply').click()
+ const frame=$('downloader')
+ if(!frame.hasAttribute('src'))frame.src='/downloader/'
+ $('empty').hidden=$('layout').hidden=$('statusBar').hidden=true
+ frame.hidden=false
+ qa('[data-tab]').forEach(b=>b.classList.remove('active'))
+ $('mapScreen').classList.add('active')
+ unloadMedia()
+}
+$('mapScreen').onclick=showDownloader
+$('workspaceName').onchange=saveSoon
+$('workspaceName').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
+$('clearWorkspace').onclick=async()=>{
+ if(busy)return toast('Wait for the current task to finish.')
+ if(!confirm('Save pending edits and clear the current workspace? Your files will stay on disk.'))return
+ await flushWorkspace()
+ await api('clear')
+ uid='';dirty=false;unloadMedia();location.reload()
+}
+$('uploadMap').onclick=async()=>{
+ const files=await uploadFiles('file')
+ if(files.length){
+  await refreshMaps()
+  const base=files.find(p=>!p.endsWith('.labels.pmtiles'))
+  if(base)await loadMap(base)
+ }
+}
+resizePane($('sync'),'tracking','width',1,285,()=>innerWidth*.66)
+resizePane($('detail'),'details','width',-1,270,()=>innerWidth*.66)
+resizePane($('big'),'preview','height',1,120,()=>innerHeight*.72)
+resizePane($('selected'),'trackingPreview','height',1,140,()=>innerHeight*.72)
+resizePane($('strip'),'filmstrip','height',-1,95,()=>innerHeight*.45)
+resizePane($('charts'),'timeline','height',-1,50,()=>innerHeight*.35)
+
+$('storage').onclick=()=>{
+ const box=document.createElement('dialog')
+ box.className='serverPicker'
+ box.innerHTML='<h2>Server files</h2><div class="row"><select><option value="saves">Workspaces</option><option value="tracks">Trackers</option><option value="maps">Maps</option><option value="output">Exports</option><option value="cache">Cache</option></select><button class="up">↑ Up</button><button class="refresh">Refresh</button></div><p></p><div class="entries"></div><p role="status"></p><button class="done">Done</button>'
+ const find=s=>box.querySelector(s),folder=find('select'),entries=find('.entries'),status=find('[role=status]')
+ let seq=0,page
+ async function load(path){
+  const n=++seq,area=folder.value
+  entries.replaceChildren();status.textContent='Loading…';find('.up').disabled=true
+  try{
+   const data=await api('manage',{area,path})
+   if(n!==seq)return
+   page=data;find('p').textContent=data.path;find('.up').disabled=!data.parent
+   for(const item of data.items){
+    const full=data.path+'/'+item.name
+    const row=document.createElement('div'),title=document.createElement(item.folder?'button':'span'),del=document.createElement('button')
+    row.className='fileRow';title.textContent=(item.folder?'▸  ':'')+item.name
+    if(item.folder)title.onclick=()=>load(full)
+    else title.title=size(item.size)
+    del.className='trash';del.title='Delete '+item.name;del.setAttribute('aria-label',del.title)
+    del.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9"/></svg>'
+    del.onclick=async()=>{
+     if(!confirm('Permanently delete '+full+(item.folder?' and all its contents':'')+'?'))return
+     try{await api('remove',{area,path:full,stamp:item.stamp});if(n===seq)load(data.path)}
+     catch(e){status.textContent=e.message}
+    }
+    row.append(title,del);entries.append(row)
+   }
+   status.textContent=data.items.length?'':'Empty folder'
+  }catch(e){status.textContent=e.message}
+ }
+ folder.onchange=()=>load();find('.up').onclick=()=>load(page.parent)
+ find('.refresh').onclick=()=>load(page?.path);find('.done').onclick=()=>box.close()
+ box.onclose=()=>box.remove();document.body.append(box);box.showModal();load()
+}

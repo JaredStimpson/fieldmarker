@@ -90,3 +90,19 @@ dialog.serverPicker{width:min(620px,90vw);overflow-wrap:anywhere}
 .serverPicker [aria-pressed=true]{background:#30593e;color:white}
 .serverPicker [aria-pressed=true]::before{content:'✓  '}
 .serverPicker p{margin:5px 0;color:#bacac6}
+#workspaceName{min-width:135px;max-width:440px;padding:7px 10px}
+#downloader{border:0;width:100%;flex:1;min-height:0}
+.resizeGrip{flex:none;background:#283332;touch-action:none;position:relative;z-index:2}
+.resizeGrip:hover,.resizeGrip:active{background:#81ba79}
+.resizeGrip.vertical{width:7px;cursor:col-resize}
+.resizeGrip.horizontal{height:7px;cursor:row-resize}
+.resizeGrip:after{content:"";position:absolute;inset:calc(50% - 14px) 2px;background:#92a4a2;border-radius:3px}
+.resizeGrip.horizontal:after{inset:2px calc(50% - 14px)}
+#sync #selected{overflow:auto;min-height:140px;height:250px}
+#sync #selected img{height:calc(100% - 86px)!important;min-height:80px;max-height:none;object-fit:contain}
+#layout #strip img{height:calc(var(--film,115px) - 55px)}
+#layout #strip .shot{flex-basis:var(--film,115px)}
+.serverPicker .fileRow{display:flex;align-items:center;border-bottom:1px solid var(--edge)}
+.serverPicker .fileRow>:first-child{flex:1;min-width:0;padding:9px;overflow-wrap:anywhere}
+.serverPicker .entries .trash{width:auto;flex:none;color:#ffa79a;background:transparent;border:none}
+.serverPicker .entries .trash:hover{background:#652d29}

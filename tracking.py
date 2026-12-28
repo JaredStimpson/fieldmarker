@@ -219,9 +219,9 @@ def jpeg(p,iso):
     if not seen:chunks.insert(0,segment(b'Exif\0\0'+retime(None,iso)))
     return b'\xff\xd8'+b''.join(chunks)+raw[pos:]
 
-def export(s,d,progress):
+def export(s,d,progress,destination=None):
     check(s);mode=d['mode'];clock=times(s,d);items=d['items']
-    dest=fresh(s.out,'Fieldmark Track');s.last=dest
+    dest=destination(s) if destination else fresh(s.out,'Fieldmark Track');s.last=dest
     result=dict(path=str(dest),photos=0,sidecars=0,errors=[])
     for n,item in enumerate(items):
         r=s.assets[item['id']];rel=r['file'];i=r['id']

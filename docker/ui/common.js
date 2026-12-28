@@ -7,8 +7,8 @@ function decorate(){qa('[data-i]').forEach(el=>{el.insertAdjacentHTML('afterbegi
 let uid='',busy=false,timer
 function toast(s,duration=4500){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,duration)}
 window.addEventListener('unhandledrejection',e=>{toast(e.reason?.message||String(e.reason),8500);e.preventDefault()})
-async function api(op,data={}){
- const r=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,uid,...data})})
+async function api(op,data={},signal){
+ const r=await fetch('api',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,uid,...data})})
  const v=await r.json();if(!r.ok)throw Error(v.error||'Operation failed')
  return v
 }
@@ -18,10 +18,10 @@ async function task(op,d,cancellable=false){
  $('bar').removeAttribute('value');$('progressText').textContent='Preparing…';$('stop').hidden=!cancellable
  $('stop').onclick=()=>api('cancel');$('progress').showModal()
  try{
- await api(op,d)
+ const {ticket}=await api(op,d)
  while(true){
  await new Promise(r=>setTimeout(r,250))
- const j=await api('poll')
+ const j=await api('poll',{ticket})
  if(j.error)throw Error(j.error)
  if(!j.busy)return j.result
  $('progressText').textContent=j.label+(j.total?' · '+Math.round(100*j.n/j.total)+'%':j.n?' · '+j.n.toLocaleString():'')
@@ -46,6 +46,23 @@ async function chooseServer(kind){
  const find=s=>box.querySelector(s),confirm=find('.primary'),entries=find('.entries'),filter=find('input')
  find('h2').textContent=({src:'Photo directory',out:'Output folder',output:'Download folder',file:'PMTiles archive',workspace:'Workspace or recovery snapshot',tracks:'GPS recordings'})[kind]
  let page,answer=multi?[]:'',seq=0
+ if(multi||kind==='file'){
+  const up=document.createElement('button')
+  up.textContent=multi?'Upload recordings':'Upload maps'
+  find('h2').after(up)
+  up.onclick=async()=>{
+   const files=await uploadFiles(kind)
+   if(!files.length)return
+   if(multi){for(const p of files)selected.add(p);await openAt()}
+   else {answer=files.find(p=>!p.endsWith('.labels.pmtiles'))||files[0];box.close()}
+  }
+ }
+ if(kind==='workspace'){
+  for(const [label,k] of [['Saves','workspace'],['Recovery','recovery'],['Old exports','legacy']]){
+   const b=document.createElement('button');b.textContent=label
+   b.onclick=()=>{kind=k;openAt()};filter.before(b)
+  }
+ }
  function refresh(){
   confirm.disabled=!page.folder&&!selected.size
   confirm.textContent=page.folder?'Use this folder':multi?'Import ('+selected.size+')':'Open'
@@ -95,3 +112,73 @@ async function pick(id,kind){let p=await chooseServer(kind||id);if(p){$(id).valu
 document.body.insertAdjacentHTML('beforeend','<dialog id="progress"><h3 id="progressText"></h3><progress id="bar" max="1"></progress><button id="stop">Cancel download</button></dialog><div id="toast" role="status" hidden></div>')
 $('progress').oncancel=e=>e.preventDefault()
 decorate()
+
+function uploadFiles(kind){
+ const input=document.createElement('input')
+ input.type='file';input.multiple=true
+ input.accept=kind==='tracks'?'.fit,.gpx,.tcx,.kml,.kmz,.json':'.pmtiles'
+ return new Promise(resolve=>{
+  input.oncancel=()=>resolve([])
+  input.onchange=async()=>{
+   const results=[],errors=[]
+   const box=document.createElement('dialog')
+   box.innerHTML='<h3>Upload to server</h3><p></p><progress max="1"></progress><button>Cancel</button>'
+   document.body.append(box);box.showModal()
+   let cancelled=false,xhr
+   box.oncancel=e=>{e.preventDefault();cancelled=true;xhr?.abort()}
+   box.querySelector('button').onclick=()=>{cancelled=true;xhr?.abort()}
+   for(const file of input.files){
+    if(cancelled)break
+    box.querySelector('p').textContent=file.name
+    const bar=box.querySelector('progress');bar.value=0
+    try{
+     const existing=await api('uploadCheck',{kind,name:file.name})
+     if(existing){results.push(existing);continue}
+     const result=await new Promise((ok,fail)=>{
+      xhr=new XMLHttpRequest()
+      xhr.open('POST','upload?'+new URLSearchParams({kind,name:file.name}))
+      xhr.setRequestHeader('Content-Type','application/octet-stream')
+      xhr.responseType='json'
+      xhr.upload.onprogress=e=>bar.value=e.loaded/file.size
+      xhr.onload=()=>xhr.status===200?ok(xhr.response):fail(Error(xhr.response?.error||'Upload failed'))
+      xhr.onerror=()=>fail(Error('Connection failed'));xhr.onabort=()=>fail(Error('Cancelled'))
+      xhr.send(file)
+     })
+     results.push(result)
+    }catch(e){errors.push(file.name+' · '+e.message)}
+   }
+   box.close();box.remove()
+   const skipped=results.filter(r=>r.skipped).length
+   const msg=(results.length-skipped)+' uploaded · '+skipped+' already present, skipped'
+   if(errors.length||skipped)alert([msg,...errors].join('\n'))
+   else toast(msg)
+   resolve(results.map(r=>r.path))
+  }
+  input.click()
+ })
+}
+
+function resizePane(element,key,axis,sign,minimum,maximum){
+ const handle=document.createElement('div'),vertical=axis==='width'
+ handle.className='resizeGrip '+(vertical?'vertical':'horizontal')
+ handle.title='Drag to resize · Double-click to reset'
+ const set=value=>{
+  value=Math.max(minimum,Math.min(maximum(),value))
+  element.style.setProperty(axis,value+'px','important')
+  if(key==='filmstrip')element.style.setProperty('--film',value+'px')
+ }
+ const saved=Number(localStorage.getItem('pane-'+key))
+ if(saved)set(saved)
+ if(sign===1)element.after(handle);else element.before(handle)
+ handle.onpointerdown=e=>{
+  e.preventDefault();handle.setPointerCapture(e.pointerId)
+  const start=vertical?e.clientX:e.clientY,size=element.getBoundingClientRect()[axis]
+  handle.onpointermove=ev=>set(size+sign*((vertical?ev.clientX:ev.clientY)-start))
+ }
+ handle.onlostpointercapture=()=>{handle.onpointermove=null;localStorage.setItem('pane-'+key,parseFloat(element.style[axis]))}
+ handle.ondblclick=()=>{localStorage.removeItem('pane-'+key);element.style.removeProperty(axis);element.style.removeProperty('--film')}
+ const sync=()=>handle.hidden=element.hidden
+ new MutationObserver(sync).observe(element,{attributes:true,attributeFilter:['hidden']});sync()
+}
+const downloadSide=document.querySelector('#down aside')
+if(downloadSide)resizePane(downloadSide,'download','width',1,275,()=>innerWidth*.6)
