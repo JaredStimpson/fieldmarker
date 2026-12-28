@@ -3,9 +3,10 @@ let fixed={},tool='select',dragBox=null,previewShift=null,focusId=null,restoreId
 let rows=[],visible=[],tracks=[],times={},offsets={},dates={},manual={},meta={},current=null,sel=new Set(),tab='library',projectMap='',src='',out='',recursive=false,back=[],forward=[],dirty=false,version=0,clockTimer,saveTimer,aligning=false,anchor=null,span=null,hover=null,clockBusy=false
 const date=t=>new Date(t*1000).toISOString().slice(0,19).replace('T',' '),currentRow=()=>rows.find(r=>r.id===current),url=(r,b=0)=>'preview?uid='+uid+'&i='+r.id+'&big='+b
 const dataKeys=['showNames','terrain','zone','force','keep','elev','limit','type','filter','sort','showTimeline','routes','pins']
-function projectState(){return {workspaceName:$('workspaceName').value,current,selection:[...sel],tab,syncMode,manualMode,map:projectMap,offsets,dates,manual,meta,fixed,tracks:tracks.map(({pts,allPoints,runs,mask,...t})=>t),settings:Object.fromEntries(dataKeys.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))}}
+function projectState(){return {exported,workspaceName:$('workspaceName').value,current,selection:[...sel],tab,syncMode,manualMode,map:projectMap,offsets,dates,manual,meta,fixed,tracks:tracks.map(({pts,allPoints,runs,mask,...t})=>t),settings:Object.fromEntries(dataKeys.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]))}}
 $('showNames').onchange=()=>{view.showNames=$('showNames').checked;view.draw();saveSoon()}
 $('terrain').onchange=()=>{view.terrain=$('terrain').checked;view.releaseTiles();view.draw();saveSoon()}
+let exported={}
 let saving=Promise.resolve(),revision=0
 function saveSoon(){
  if(!uid)return
@@ -56,6 +57,8 @@ async function initialize(v){
  $('workspaceName').disabled=false
  $('workspaceName').value=pr.workspaceName||src.split('/').pop()
  $('downloader').hidden=true;$('mapScreen').classList.remove('active')
+ exported=pr.exported||{}
+ $('which').value='filtered';$('include').value='all'
  fixed=pr.fixed||{};restoreIds=pr.selection||[];previewShift=null;focusId=null;tracks=[];dates=pr.dates||{};offsets=pr.offsets||{};manual=pr.manual||{};meta=pr.meta||{};back=[];forward=[];span=anchor=hover=null;aligning=false;sel.clear();times={}
  for(let [k,v] of Object.entries(pr.settings||{}))if(dataKeys.includes(k)){let el=$(k);el[el.type==='checkbox'?'checked':'value']=v}
  if(!pr.settings){$('type').value=rows.some(jpg)?'jpg':'all';$('filter').value=''}
@@ -132,7 +135,7 @@ async function clock(reset=false){
  let ticket=++version;clockBusy=true
  try{let v=await api('times',{zone:$('zone').value,force:$('force').checked,offsets,dates})
  if(ticket!==version)return;times=v;clockBusy=false;span=null;filterDates();recalc(reset)}
- catch(e){if(ticket===version){times={};recalc();toast('Check camera time zone. '+e.message)}}
+ catch(e){if(ticket===version){clockBusy=false;times={};recalc();toast('Check camera time zone. '+e.message)}}
 }
 const fields=['days','hours','mins','secs'],units=[86400,3600,60,1]
 function shiftSelected(sign){
@@ -794,32 +797,71 @@ document.addEventListener('pointerdown',e=>{if(!$('placeMenu').contains(e.target
 
 
 function updatePool(){
- let data=payload(),n=data.items.length
- $('pool').textContent=n+' ready · '+data.items.filter(a=>a.patch.lat!=null).length+' GPS · '+(data.mode==='jpeg'?'XMP + JPEG':'XMP')+($('which').selectedIndex?' · selection':' · filtered')
- $('process').textContent='Process ('+n+')'
+ const {data,gps}=payload()
+ const scope={selected:'selected',filtered:'filtered',library:'directory'}[$('which').value]
+ const subset={all:'',changed:' · new changes',gps:' · with GPS',side:' · with XMP'}[$('include').value]
+ $('pool').textContent=data.items.length+' ready · '+gps+' GPS · '+(data.mode==='jpeg'?'XMP + JPEG':'XMP')+' · '+scope+subset
+ $('process').textContent='Process ('+data.items.length+')'
+}
+function exportPatch(r){
+ const patch={...meta[r.id]}
+ if(r.pt&&r.status!=='Existing'){
+  patch.lon=r.pt[0];patch.lat=r.pt[1];patch.alt=$('elev').checked?r.pt[2]??null:null
+ }
+ if(r.id in manual&&!manual[r.id]&&r.m.lat!=null)Object.assign(patch,{lat:null,lon:null,alt:null})
+ return patch
+}
+function signature(r,patch){
+ const edits=[]
+ for(const key of Object.keys(patch).sort()){
+  const value=patch[key]??'',original=r.m[key]??''
+  if(String(value)!==String(original))edits.push([key,value])
+ }
+ if(offsets[r.id]||dates[r.id])edits.push(['time',times[r.id]?.[1]??null,dates[r.id],offsets[r.id]])
+ return JSON.stringify(edits)
 }
 function payload(){
- let mode=$('mode').value,list=visible.filter(r=>!$('which').selectedIndex||sel.has(r.id)),items=[]
- for(let r of list){
- let patch={...meta[r.id]}
- if(r.pt&&r.status!=='Existing'){patch.lon=r.pt[0];patch.lat=r.pt[1];patch.alt=$('elev').checked?r.pt[2]??null:null}
- if(r.id in manual&&!manual[r.id]&&r.m.lat!=null)Object.assign(patch,{lat:null,lon:null,alt:null})
- if(mode==='jpeg'&&!jpg(r))continue
- if(!Object.keys(patch).length&&!offsets[r.id]&&!dates[r.id])continue
- items.push({id:r.id,patch})}
- $('count').textContent=items.length+' eligible · '+items.filter(q=>q.patch.lat!=null).length+' assigned GPS · '+(list.length-items.length)+' skipped'
+ const mode=$('mode').value,scope=$('which').value,include=$('include').value
+ const list=scope==='library'?rows:scope==='selected'?visible.filter(r=>sel.has(r.id)):visible
+ const items=[],sent=new Map()
+ let gps=0,unsupported=0
+ for(const r of list){
+  if(mode==='jpeg'&&!jpg(r)){unsupported++;continue}
+  const patch=exportPatch(r)
+  const hasGPS=('lat' in patch?patch.lat!=null&&patch.lon!=null:r.m.lat!=null&&r.m.lon!=null)
+  if(include==='gps'&&!hasGPS||include==='side'&&!r.side)continue
+  const current=signature(r,patch)
+  if(include==='changed'&&current===(exported[r.id]?.[mode]??'[]'))continue
+  sent.set(r.id,current)
+  items.push({id:r.id,patch})
+  if(hasGPS)gps++
+ }
+ let text=items.length+' of '+list.length+' photos · '+gps+' with GPS'
+ if(unsupported)text+=' · '+unsupported+' non-JPEG skipped'
+ if(!list.length)text+=scope==='selected'?' · Select photos in Library first.':' · No photos in this scope.'
+ else if(!items.length&&unsupported===list.length)text+=' · Choose XMP only.'
+ else if(!items.length)text+=' · Choose All to export these photos again.'
+ $('count').textContent=text
  $('go').disabled=!items.length
- return {mode,items,zone:$('zone').value,force:$('force').checked,offsets,dates}
+ return {data:{mode,items,zone:$('zone').value,force:$('force').checked,offsets,dates},sent,gps}
 }
-$('mode').onchange=$('which').onchange=updatePool
+$('mode').onchange=$('which').onchange=$('include').onchange=updatePool
 $('process').onclick=()=>{if(!uid)return toast('Open a directory first');if(previewShift)return toast('Finish the current move first.');if(clockBusy)return toast('Wait for clock matching or check the time zone')
  if(edited.size)$('apply').click()
- $('summary').textContent=out;payload();$('export').showModal()}
+ $('summary').textContent=out;updatePool();$('export').showModal()}
 $('go').onclick=async()=>{
- let data=payload();$('export').close();await save(true)
- let v=await task('export',data)
- message('Export complete',v.photos+' JPEG copies · '+v.sidecars+' XMP · '+v.errors.length+' errors\n'+v.path+'\n'+v.errors.slice(0,10).join('\n'))
-
+ const {data,sent}=payload()
+ if(!data.items.length)return
+ $('export').close();await save(true)
+ const v=await task('export',data)
+ for(const id of v.completed)(exported[id]??={})[data.mode]=sent.get(id)
+ updatePool()
+ let warning=''
+ if(v.completed.length){
+  dirty=true
+  try{await save(true)}catch(e){warning='\nCould not save export history: '+e.message}
+ }
+ message('Export complete',v.photos+' JPEG copies · '+v.sidecars+' XMP · '+v.errors.length+' errors\n'+v.path+warning+'\n'+v.errors.slice(0,10).join('\n'))
 }
 let clipboard=null
 document.addEventListener('keydown',e=>{

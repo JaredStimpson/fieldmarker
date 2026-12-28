@@ -157,8 +157,9 @@ def restore(s,doc):
             if r['editable'] and r['stat']==st and r['hash']==h:mapping[old]=r['id']
     pr.setdefault('dates',{})
     pr.setdefault('fixed',{})
+    pr.setdefault('exported',{})
     pr['selection']=[mapping[str(i)] for i in pr.get('selection',[]) if str(i) in mapping]
-    for key in ('offsets','manual','meta','dates','fixed'):
+    for key in ('offsets','manual','meta','dates','fixed','exported'):
         pr[key]={mapping[i]:v for i,v in pr[key].items() if i in mapping}
     pr['current']=mapping.get(str(pr.get('current')))
     pr['changed']=len(doc['files'])-len(mapping)
@@ -222,7 +223,7 @@ def jpeg(p,iso):
 def export(s,d,progress,destination=None):
     check(s);mode=d['mode'];clock=times(s,d);items=d['items']
     dest=destination(s) if destination else fresh(s.out,'Fieldmark Track');s.last=dest
-    result=dict(path=str(dest),photos=0,sidecars=0,errors=[])
+    result=dict(path=str(dest),photos=0,sidecars=0,errors=[],completed=[])
     for n,item in enumerate(items):
         r=s.assets[item['id']];rel=r['file'];i=r['id']
         progress('Exporting '+r['name'],n,len(items))
@@ -239,14 +240,24 @@ def export(s,d,progress,destination=None):
                     image=jpeg(src,clock[i][1]);changes['date']=None
                 else:image=src.read_bytes()
             elif timed:changes['date']=clock[i][1]
-            if not changes:continue
-            packet=media.patched(data,changes)
+            # A full export also includes files without any workspace edits.
+            # Preserve source XMP verbatim when possible, including vendor fields.
+            if not data:
+                _,data,_=media.embedded(src)
+                if not data:
+                    original=r['m']
+                    base={k:original[k] for k in ('description','tags','rating') if original.get(k) is not None}
+                    if original.get('lat') is not None and original.get('lon') is not None:
+                        base.update({k:original[k] for k in ('lat','lon','alt') if original.get(k) is not None})
+                    changes={**clean(base),**changes}
+            packet=data if data and not changes else media.patched(data,changes)
             check(s);out=dest/rel
             if dest.resolve()!=dest or out.resolve()!=out:raise ValueError('Output path changed')
             out.parent.mkdir(exist_ok=True,parents=True)
             if image is not None:
                 write(out,image);result['photos']+=1
             write(out.with_name(out.name+'.xmp'),packet);result['sidecars']+=1
+            result['completed'].append(i)
         except Exception as e:result['errors'].append(rel+' · '+str(e))
     write(dest/'Export report.json',enc(result))
     return result

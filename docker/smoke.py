@@ -93,6 +93,25 @@ with tempfile.TemporaryDirectory() as tmp, Server(('127.0.0.1',0),'local-check')
     assert Path(result['path']).name.endswith(' - Beach day')
     denied(api,'remove',area='tracks',path=str(gps),stamp=mounts.identity(gps))
     assert list(mounts.PHOTOS.iterdir())==[photo] and photo.read_bytes()==before
+    # Re-open an already processed directory. Re-export twice with zero edits.
+    prior=Path(result['path'])
+    sidecar=prior/'sample.jpg.xmp'
+    original=sidecar.read_bytes()
+    import shutil
+    shutil.copyfile(sidecar,photo.with_suffix('.xmp'))
+    again=api('open',src=str(mounts.PHOTOS),out=str(mounts.OUTPUT),recursive=False)
+    uid=again['uid']
+    assert again['items'][0]['side'] and again['items'][0]['m']['lat']==34
+    destinations=set()
+    for mode in ('xmp','jpeg','jpeg'):
+        run=api('export',uid=uid,mode=mode,zone='UTC',force=False,offsets={},dates={},items=[dict(id=0,patch={})])
+        assert run['completed']==[0] and not run['errors'],run
+        target=Path(run['path'])
+        assert target not in destinations
+        destinations.add(target)
+        assert (target/'sample.jpg.xmp').read_bytes()==original
+        if mode=='jpeg':assert (target/'sample.jpg').read_bytes()==before
+    assert photo.with_suffix('.xmp').read_bytes()==original and sidecar.read_bytes()==original
     # A tiny PMTiles v3 raster takes the same path as a local satellite archive.
     png=io.BytesIO()
     Image.new('RGB',(32,32),'green').save(png,'PNG')

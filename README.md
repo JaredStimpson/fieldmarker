@@ -82,7 +82,7 @@ Drag the dividers beside a panel or above or below a preview, filmstrip or timel
 3. **Map** — Select a local `.pmtiles` file or [download a map](#download-a-map). Click **Use selected map**.
 4. **Tracking** — Choose the time zone the camera clock used, then click **Import GPS** and choose a matching mode below.
 5. **Map review** — Check the blue route and photo pins. Turn on **Timeline** to inspect the timing. Use **Next issue** to find photos that need attention.
-6. **Process** — Check the pending count, export mode and scope. The default scope follows the current filters.
+6. **Process** — Check the export count, mode and scope. The default scope follows the current filters.
 
 ## Tracking
 
@@ -135,11 +135,16 @@ Time shifts skip locked photos, manual pins and retained GPS. Use **Place on pat
 
 The name at the top defaults to the selected photo folder. **Save** and autosave update one file in `/saves`. Changing the name saves a new copy. Name collisions get a numeric suffix. **Open workspace** lists saves, **Recovery** opens previous versions in `/cache/recovery`, and **Old exports** opens older workspaces from `/metadataOut`. **Clear Workspace** saves pending edits and releases the current session. Keep the original photos, recordings and map in place. Workspaces contain private paths and coordinates.
 
-**Process** counts photos with pending locations, metadata edits or explicit time changes. Existing GPS alone does not count. Choose **All filtered photos** or **Selected photos**.
+In **Process**, choose **All filtered photos**, **All selected photos** or **Entire directory**. The last option ignores library filters. Then choose what to include.
+
+- **All** exports even unchanged or previously processed photos. An existing sidecar is copied verbatim when no edits apply.
+- **New changes only** compares edits against the source until the first successful export of each photo, then against its last successful export in that workspace and output mode. Older workspaces start without export history.
+- **Photos with GPS** includes existing and newly assigned locations.
+- **Photos with an existing XMP sidecar** checks the source directory.
 
 | Export mode | Files written |
 | --- | --- |
-| XMP only | Sidecars with all pending edits, including edited capture times. |
+| XMP only | Sidecars with all current edits, including edited capture times. |
 | XMP + JPEG copies | JPEG copies with explicit time edits in EXIF and remaining edits in XMP. JPEGs without time edits are copied unchanged. Other formats are skipped. |
 
 Exports use `YYYY-MM-DD HH-MM-SS - Workspace name`. Set `TZ` to an IANA time zone for local export times. The default is UTC. Wait for export to finish and check the report for errors. Earlier exports stay in place.
